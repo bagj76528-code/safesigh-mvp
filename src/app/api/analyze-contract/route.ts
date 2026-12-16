@@ -1,0 +1,446 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import { GoogleGenAI, type Part } from '@google/genai';
+import {
+  analysisResponseSchema,
+  buildSystemInstruction,
+} from '@/lib/gemini-config';
+import {
+  isAnalysisStatus,
+  isContractCategory,
+  isRiskLevel,
+  isSupportedImageMimeType,
+  type AnalyzedClause,
+  type ApiErrorResponse,
+  type ContractAnalysisResult,
+  type ContractCategory,
+  type OverallStatus,
+  type RiskCount,
+  type RiskLevel,
+  type SupportedImageMimeType,
+} from '@/types/contract';
+
+export const maxDuration = 60;
+
+const DEFAULT_GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-3.1-flash-lite',
+] as const;
+
+function getCandidateModels(): string[] {
+  const configured = process.env.GEMINI_MODEL?.trim();
+  if (!configured) return [...DEFAULT_GEMINI_MODELS];
+  return [
+    configured,
+    ...DEFAULT_GEMINI_MODELS.filter((model) => model !== configured),
+  ];
+}
+const MAX_TEXT_LENGTH = 30_000;
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // Vercel 4.5MB 요청 제한 고려
+const MAX_CLAUSES = 12;
+
+// 간단한 인메모리 IP 레이트 리밋 (분당 5회)
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 5;
+const RATE_LIMIT_MAX_KEYS = 2_000;
+
+const ipRequestTimestamps = new Map<string, number[]>();
+
+const RISK_PRIORITY: Record<RiskLevel, number> = {
+  HIGH: 0,
+  MEDIUM: 1,
+  LOW: 2,
+};
+
+const DATA_URL_PREFIX_REGEX = /^data:(image\/[a-zA-Z0-9.+-]+);base64,/;
+
+function getClientIp(request: NextRequest): string {
+  const forwardedFor = request.headers.get('x-forwarded-for');
+  if (forwardedFor) {
+    const firstIp = forwardedFor.split(',')[0]?.trim();
+    if (firstIp) return firstIp;
+  }
+
+  const realIp = request.headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
+
+  return 'unknown';
+}
+
+function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const windowStart = now - RATE_LIMIT_WINDOW_MS;
+
+  // Map 비대화 방지용 주기적 정리
+  if (ipRequestTimestamps.size > RATE_LIMIT_MAX_KEYS) {
+    for (const [key, timestamps] of ipRequestTimestamps.entries()) {
+      const active = timestamps.filter((ts) => ts > windowStart);
+      if (active.length === 0) {
+        ipRequestTimestamps.delete(key);
+      } else {
+        ipRequestTimestamps.set(key, active);
+      }
+    }
+  }
+
+  const existing = ipRequestTimestamps.get(ip) ?? [];
+  const recent = existing.filter((ts) => ts > windowStart);
+
+  if (recent.length >= RATE_LIMIT_MAX_REQUESTS) {
+    const oldestInWindow = recent[0] ?? now;
+    const retryAfterMs = Math.max(
+      1000,
+      oldestInWindow + RATE_LIMIT_WINDOW_MS - now,
+    );
+    ipRequestTimestamps.set(ip, recent);
+    return {
+      allowed: false,
+      retryAfterSec: Math.ceil(retryAfterMs / 1000),
+    };
+  }
+
+  recent.push(now);
+  ipRequestTimestamps.set(ip, recent);
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function estimateBase64Bytes(base64: string): number {
+  const normalized = base64.replace(/\s+/g, '');
+  const padding = normalized.endsWith('==')
+    ? 2
+    : normalized.endsWith('=')
+      ? 1
+      : 0;
+  return Math.floor((normalized.length * 3) / 4) - padding;
+}
+
+function errorResponse(
+  message: string,
+  status: number,
+  headers?: HeadersInit,
+): NextResponse<ApiErrorResponse> {
+  return NextResponse.json({ error: message }, { status, headers });
+}
+
+function computeOverallStatus(riskCount: RiskCount): OverallStatus {
+  if (riskCount.high > 0) return 'DANGER';
+  if (riskCount.medium > 0) return 'WARNING';
+  return 'SAFE';
+}
+
+function normalizeModelOutput(raw: unknown): ContractAnalysisResult | null {
+  if (!isRecord(raw)) return null;
+
+  const status = isAnalysisStatus(raw.status) ? raw.status : null;
+  if (!status) return null;
+
+  const summary =
+    typeof raw.summary === 'string' && raw.summary.trim().length > 0
+      ? raw.summary.trim()
+      : status === 'UNREADABLE'
+        ? '글자를 읽기 어려웠어요. 더 선명하게 다시 촬영하거나 텍스트로 붙여넣어 주세요.'
+        : status === 'NOT_A_CONTRACT'
+          ? '계약서나 약관으로 보이지 않아요. 계약서 내용을 다시 확인해 주세요.'
+          : '계약서 주요 조항을 검토했습니다.';
+
+  if (status !== 'OK') {
+    return {
+      status,
+      overallStatus: 'WARNING',
+      riskCount: { high: 0, medium: 0, low: 0 },
+      summary,
+      clauses: [],
+    };
+  }
+
+  const rawClauses = Array.isArray(raw.clauses) ? raw.clauses : [];
+
+  const parsedClauses: Omit<AnalyzedClause, 'id'>[] = [];
+
+  for (const item of rawClauses) {
+    if (!isRecord(item)) continue;
+    if (!isRiskLevel(item.riskLevel)) continue;
+
+    const clauseTitle =
+      typeof item.clauseTitle === 'string' ? item.clauseTitle.trim() : '';
+    const originalText =
+      typeof item.originalText === 'string' ? item.originalText.trim() : '';
+    const plainExplanation =
+      typeof item.plainExplanation === 'string'
+        ? item.plainExplanation.trim()
+        : '';
+
+    if (!clauseTitle || !originalText || !plainExplanation) continue;
+
+    const clause: Omit<AnalyzedClause, 'id'> = {
+      riskLevel: item.riskLevel,
+      clauseTitle,
+      originalText,
+      plainExplanation,
+      needsReview: item.needsReview === true,
+    };
+
+    // HIGH / MEDIUM 조항에만 수정 요청 메시지 포함 (LOW는 생략)
+    if (item.riskLevel !== 'LOW') {
+      const polite =
+        typeof item.politeMessage === 'string' ? item.politeMessage.trim() : '';
+      const firm =
+        typeof item.firmMessage === 'string' ? item.firmMessage.trim() : '';
+
+      if (polite) clause.politeMessage = polite;
+      if (firm) clause.firmMessage = firm;
+    }
+
+    parsedClauses.push(clause);
+  }
+
+  // 위험도 높은 순(HIGH → MEDIUM → LOW) 정렬 후 최대 12건으로 제한
+  const sortedClauses = parsedClauses
+    .map((clause, index) => ({ clause, index }))
+    .sort((a, b) => {
+      const diff =
+        RISK_PRIORITY[a.clause.riskLevel] - RISK_PRIORITY[b.clause.riskLevel];
+      return diff !== 0 ? diff : a.index - b.index;
+    })
+    .slice(0, MAX_CLAUSES)
+    .map<AnalyzedClause>(({ clause }, idx) => ({
+      id: `clause-${idx + 1}`,
+      ...clause,
+    }));
+
+  const riskCount: RiskCount = { high: 0, medium: 0, low: 0 };
+  for (const clause of sortedClauses) {
+    if (clause.riskLevel === 'HIGH') riskCount.high += 1;
+    else if (clause.riskLevel === 'MEDIUM') riskCount.medium += 1;
+    else riskCount.low += 1;
+  }
+
+  return {
+    status: 'OK',
+    overallStatus: computeOverallStatus(riskCount),
+    riskCount,
+    summary,
+    clauses: sortedClauses,
+  };
+}
+
+function extractHttpStatus(error: unknown): number | null {
+  if (!isRecord(error)) return null;
+  if (typeof error.status === 'number') return error.status;
+  if (typeof error.code === 'number') return error.code;
+  return null;
+}
+
+export async function POST(request: NextRequest) {
+  const clientIp = getClientIp(request);
+  const rateLimit = checkRateLimit(clientIp);
+
+  if (!rateLimit.allowed) {
+    return errorResponse(
+      `요청이 너무 많아요. ${rateLimit.retryAfterSec}초 뒤에 다시 시도해 주세요.`,
+      429,
+      { 'Retry-After': String(rateLimit.retryAfterSec) },
+    );
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    console.error('[SafeSign] GEMINI_API_KEY 환경 변수가 설정되지 않았습니다.');
+    return errorResponse(
+      '서버 AI 설정이 완료되지 않았습니다. GEMINI_API_KEY를 확인해 주세요.',
+      500,
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse('잘못된 요청 형식입니다.', 400);
+  }
+
+  if (!isRecord(body)) {
+    return errorResponse('요청 본문이 올바르지 않습니다.', 400);
+  }
+
+  let category: ContractCategory = 'LABOR';
+  if (body.category !== undefined) {
+    if (!isContractCategory(body.category)) {
+      return errorResponse('지원하지 않는 계약 유형입니다.', 400);
+    }
+    category = body.category;
+  }
+
+  const rawText =
+    typeof body.contractText === 'string' ? body.contractText.trim() : '';
+  const rawImage =
+    typeof body.imageBase64 === 'string' ? body.imageBase64.trim() : '';
+
+  if (!rawText && !rawImage) {
+    return errorResponse(
+      '분석할 계약서 텍스트나 사진을 입력해 주세요.',
+      400,
+    );
+  }
+
+  const parts: Part[] = [];
+
+  if (rawImage) {
+    let detectedMime: string | undefined;
+    let cleanBase64 = rawImage;
+
+    const prefixMatch = DATA_URL_PREFIX_REGEX.exec(rawImage);
+    if (prefixMatch) {
+      detectedMime = prefixMatch[1];
+      cleanBase64 = rawImage.slice(prefixMatch[0].length);
+    }
+
+    cleanBase64 = cleanBase64.replace(/\s+/g, '');
+
+    if (!cleanBase64) {
+      return errorResponse('이미지 데이터가 비어 있습니다.', 400);
+    }
+
+    const estimatedBytes = estimateBase64Bytes(cleanBase64);
+    if (estimatedBytes > MAX_IMAGE_BYTES) {
+      return errorResponse(
+        '이미지 용량이 너무 커요. 사진 크기를 줄여서 다시 시도해 주세요.',
+        413,
+      );
+    }
+
+    const candidateMime =
+      typeof body.imageMimeType === 'string'
+        ? body.imageMimeType
+        : detectedMime ?? 'image/jpeg';
+
+    if (!isSupportedImageMimeType(candidateMime)) {
+      return errorResponse(
+        'JPG, PNG, WEBP 형식의 이미지만 분석할 수 있어요.',
+        400,
+      );
+    }
+
+    const mimeType: SupportedImageMimeType = candidateMime;
+
+    parts.push(
+      {
+        inlineData: {
+          mimeType,
+          data: cleanBase64,
+        },
+      },
+      {
+        text: '첨부된 계약서 이미지를 꼼꼼히 읽고 시스템 규칙에 따라 JSON 형식으로 분석해 주세요.',
+      },
+    );
+  } else {
+    if (rawText.length > MAX_TEXT_LENGTH) {
+      return errorResponse(
+        `계약서 텍스트는 최대 ${MAX_TEXT_LENGTH.toLocaleString('ko-KR')}자까지 분석할 수 있어요.`,
+        413,
+      );
+    }
+
+    parts.push({
+      text: `아래 계약서 텍스트를 시스템 규칙에 따라 JSON 형식으로 분석해 주세요.\n\n[계약서 원문 시작]\n${rawText}\n[계약서 원문 끝]`,
+    });
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const candidateModels = getCandidateModels();
+    const systemInstruction = buildSystemInstruction(category);
+
+    let responseText: string | undefined;
+    let lastError: unknown;
+
+    for (let i = 0; i < candidateModels.length; i += 1) {
+      const model = candidateModels[i];
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: [{ role: 'user', parts }],
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: analysisResponseSchema,
+            temperature: 0.2,
+          },
+        });
+        responseText = response.text?.trim();
+        lastError = undefined;
+        break;
+      } catch (err) {
+        lastError = err;
+        const status = extractHttpStatus(err);
+        const isFallbackable = status === 503 || status === 404;
+        if (!isFallbackable || i === candidateModels.length - 1) {
+          throw err;
+        }
+        console.warn(
+          `[SafeSign] 모델 ${model} 호출 실패(status=${status}), 다음 모델로 전환합니다.`,
+        );
+      }
+    }
+
+    if (lastError) {
+      throw lastError;
+    }
+
+    if (!responseText) {
+      return errorResponse(
+        'AI로부터 분석 결과를 받지 못했어요. 잠시 후 다시 시도해 주세요.',
+        502,
+      );
+    }
+
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(responseText);
+    } catch {
+      console.error('[SafeSign] Gemini JSON 파싱 실패');
+      return errorResponse(
+        'AI 분석 결과를 해석하는 중 오류가 발생했어요. 다시 시도해 주세요.',
+        502,
+      );
+    }
+
+    const result = normalizeModelOutput(parsedJson);
+    if (!result) {
+      console.error('[SafeSign] Gemini 응답 스키마 불일치');
+      return errorResponse(
+        'AI 분석 결과 형식이 올바르지 않아요. 다시 시도해 주세요.',
+        502,
+      );
+    }
+
+    return NextResponse.json(result, { status: 200 });
+  } catch (error) {
+    const upstreamStatus = extractHttpStatus(error);
+    console.error('[SafeSign] Gemini API 호출 실패:', error);
+
+    if (upstreamStatus === 429) {
+      return errorResponse(
+        '현재 AI 분석 요청이 몰려 있어요. 잠시 후 다시 시도해 주세요.',
+        429,
+      );
+    }
+
+    if (upstreamStatus === 503) {
+      return errorResponse(
+        '현재 AI 서버가 일시적으로 혼잡해요. 잠시 후 다시 시도해 주세요.',
+        502,
+      );
+    }
+
+    return errorResponse(
+      'AI 계약서 분석 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.',
+      502,
+    );
+  }
+}
