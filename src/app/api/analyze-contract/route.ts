@@ -1,5 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { GoogleGenAI, type Part } from '@google/genai';
+import {
+  GoogleGenAI,
+  ThinkingLevel,
+  type Part,
+  type ThinkingConfig,
+} from '@google/genai';
 import {
   analysisResponseSchema,
   buildSystemInstruction,
@@ -20,11 +25,13 @@ import {
 } from '@/types/contract';
 
 export const maxDuration = 60;
+export const preferredRegion = ['icn1'];
 
+// 응답 속도·안정성 최우선 Flash 모델 순서 (3.1-flash-lite는 thinkingBudget:0으로 초고속 동작)
 const DEFAULT_GEMINI_MODELS = [
+  'gemini-3.1-flash-lite',
   'gemini-3.5-flash-lite',
   'gemini-3.5-flash',
-  'gemini-3.1-flash-lite',
 ] as const;
 
 function getCandidateModels(): string[] {
@@ -35,9 +42,18 @@ function getCandidateModels(): string[] {
     ...DEFAULT_GEMINI_MODELS.filter((model) => model !== configured),
   ];
 }
+
+function getThinkingConfig(model: string): ThinkingConfig {
+  // Gemini 3.5+ 계열은 thinkingBudget 지정 시 400 오류가 발생하므로 thinkingLevel: MINIMAL 사용
+  if (/gemini-(?:3\.[5-9]|[4-9]\.)/i.test(model)) {
+    return { thinkingLevel: ThinkingLevel.MINIMAL };
+  }
+  return { thinkingBudget: 0 };
+}
+
 const MAX_TEXT_LENGTH = 30_000;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // Vercel 4.5MB 요청 제한 고려
-const MAX_CLAUSES = 12;
+const MAX_CLAUSES = 5;
 
 // 간단한 인메모리 IP 레이트 리밋 (분당 5회)
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -198,8 +214,18 @@ function normalizeModelOutput(raw: unknown): ContractAnalysisResult | null {
     parsedClauses.push(clause);
   }
 
-  // 위험도 높은 순(HIGH → MEDIUM → LOW) 정렬 후 최대 12건으로 제한
-  const sortedClauses = parsedClauses
+  // 위험도 높은 순(HIGH → MEDIUM → LOW) 정렬
+  // DANGER(HIGH)나 WARNING(MEDIUM)이 있으면 핵심 쟁점 최대 5개만 유지하고 SAFE(LOW) 생략,
+  // 완전히 안전한 계약서(HIGH/MEDIUM 0건)인 경우에만 SAFE(LOW) 확인 카드 1개 유지
+  const hasRiskyClauses = parsedClauses.some(
+    (clause) => clause.riskLevel === 'HIGH' || clause.riskLevel === 'MEDIUM',
+  );
+
+  const filteredClauses = hasRiskyClauses
+    ? parsedClauses.filter((clause) => clause.riskLevel !== 'LOW')
+    : parsedClauses.slice(0, 1);
+
+  const sortedClauses = filteredClauses
     .map((clause, index) => ({ clause, index }))
     .sort((a, b) => {
       const diff =
@@ -370,6 +396,7 @@ export async function POST(request: NextRequest) {
             responseMimeType: 'application/json',
             responseSchema: analysisResponseSchema,
             temperature: 0.2,
+            thinkingConfig: getThinkingConfig(model),
           },
         });
         responseText = response.text?.trim();

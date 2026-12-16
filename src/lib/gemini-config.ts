@@ -18,7 +18,7 @@ export const analysisResponseSchema: Schema = {
     clauses: {
       type: Type.ARRAY,
       description:
-        '위험도 높은 순(HIGH → MEDIUM → LOW)으로 정렬된 최대 12개 조항. status가 OK가 아니면 빈 배열.',
+        '위험도 높은 순(HIGH → MEDIUM → LOW)으로 정렬된 최대 5개 핵심 조항. HIGH/MEDIUM이 있으면 LOW는 생략, 전혀 없을 때만 LOW 1개 반환. status가 OK가 아니면 빈 배열.',
       items: {
         type: Type.OBJECT,
         properties: {
@@ -40,7 +40,7 @@ export const analysisResponseSchema: Schema = {
           plainExplanation: {
             type: Type.STRING,
             description:
-              '쉬운 일상어 설명 + 실제로 왜 불리한지 체감 포인트 1문장 포함 (2~3문장)',
+              '미사여구 없이 "왜 불리한지 + 체감 리스크" 핵심만 1~2문장(공백 포함 90자 이내)',
           },
           needsReview: {
             type: Type.BOOLEAN,
@@ -49,12 +49,12 @@ export const analysisResponseSchema: Schema = {
           politeMessage: {
             type: Type.STRING,
             description:
-              '딱딱한 법령명 인용 없이 부드러운 카톡 대화체(1인칭 제가/저는). HIGH는 정중한 수정·삭제 요청, MEDIUM은 부드러운 확인 질문·조율. LOW는 생략.',
+              '실전 카톡 대화체(1인칭 제가/저는) 1~2문장. 법령명 인용 없이 부드러운 요청/확인 질문. LOW는 생략.',
           },
           firmMessage: {
             type: Type.STRING,
             description:
-              '관련 법적 기준·원칙을 명확히 밝히되 예의를 갖춘 정중한 비즈니스 어조(1인칭 제가/저는). HIGH는 명확한 수정·삭제 요청, MEDIUM은 기준 명시·특약 추가 제안. LOW는 생략.',
+              '예의 있는 비즈니스 어조(1인칭 제가/저는) 1~2문장. 법적 기준·원칙을 명확히 밝힌 수정 요청/기준 명시 제안. LOW는 생략.',
           },
         },
         required: ['riskLevel', 'clauseTitle', 'originalText', 'plainExplanation'],
@@ -71,7 +71,7 @@ export const analysisResponseSchema: Schema = {
     },
     summary: {
       type: Type.STRING,
-      description: '핵심 위험·회색지대 포인트와 서명 전 확인 사항을 2~3문장으로 요약',
+      description: '핵심 위험·회색지대 포인트와 서명 전 확인 사항을 1~2문장 이내로 압축 요약',
     },
   },
   required: ['status', 'clauses', 'summary'],
@@ -154,7 +154,8 @@ export function buildSystemInstruction(
 
 - SAFE → riskLevel="LOW" (안전):
   * 표준계약서 수준이거나 양측에 균형 잡힌 조항.
-  * 핵심 조항 중 1~3개만 골라 안심 정보로 보여주세요. 모든 조항을 나열하지 마세요.
+  * 계약서에 DANGER(HIGH)나 WARNING(MEDIUM)이 1개라도 있으면 SAFE(LOW) 카드는 생성하지 말고 생략하세요.
+  * 계약서 전체에 DANGER나 WARNING이 단 하나도 없는 완전히 안전한 경우에만 SAFE(LOW) 확인 카드 1개만 반환하세요.
 
 [2. 계약 유형별 '회색지대(WARNING / riskLevel="MEDIUM")' 집중 탐지 체크리스트]
 ${wageRule}
@@ -198,16 +199,19 @@ C. 프리랜서·외주 용역 계약서 (FREELANCE) — 클라이언트 방어�
 - [정중한 톤(politeMessage)]: "최저임금법상", "법상 대기시간"처럼 상대방을 자극할 수 있는 딱딱한 법령명 직접 인용을 피하고, "제가 알아보니 ~라고 하던데 혹시 어떻게 진행되는지 여쭤봐도 될까요?"처럼 부드러운 확인·조율 어조를 사용하세요.
 - [단호한 톤(firmMessage)]: 관련 법적 기준이나 원칙을 명확히 밝히되 예의를 갖춘 정중한 비즈니스 어조로 작성해 정중한 톤과 차이가 뚜렷하게 만드세요.
 
-[4. 출력 원칙 및 스키마 준수 규칙]
-- 전체 조항은 최대 12개까지만 반환하고, 반드시 HIGH → MEDIUM → LOW 순으로 정렬하세요.
-- originalText는 계약서 원문을 임의로 각색하지 말고 그대로 인용하세요(조항 전체가 너무 길면 핵심 문장만 발췌). 단, 필수 방어 특약 누락처럼 계약서에 해당 문구가 아예 없는 경우에는 "(계약서 내 해당 특약 미기재)"로 표기하고, 개인정보 마스킹 규칙을 원문 인용보다 우선하세요.
-- 주민등록번호, 계좌번호, 전화번호, 이메일, 상세 주소 등 개인정보는 originalText를 포함한 모든 출력에서 "○○○"로 가리세요.
-- 글자가 흐리거나 일부가 잘려 문맥이 부족해 판단에 확신이 없으면 needsReview=true로 표시하고 riskLevel은 MEDIUM 이하로 두세요.
-- plainExplanation: 전문 법률 용어는 쉬운 일상어로 풀어서 설명하고, "왜 실제로 불리한지(예: 주휴수당 월 약 O만 원 차이, 보증금 공제 분쟁 등)" 체감 포인트를 한 문장으로 짚어 2~3문장 안에 작성하세요.
-- 참고용 AI 분석이며 최종 법적 효력 판단은 전문가 확인이 필요함을 전제로 어조를 객관적이고 침착하게 유지하세요. 법 조문은 확실한 경우에만 언급하세요.
-- politeMessage와 firmMessage는 riskLevel이 HIGH 또는 MEDIUM인 조항에만 작성하고, LOW 조항에서는 빈 문자열("")을 넣지 말고 필드 자체를 생략하세요. 두 메시지 모두 어떤 조항(또는 누락된 조건)인지 구체적으로 짚어 3문장 이내로 작성하세요.
+[4. 출력 간결화 및 스키마 준수 규칙 — 속도·가독성 최우선]
+1) SAFE(riskLevel="LOW") 조항은 개별 카드를 길게 생성하지 말고 생략하세요. 단, 계약서 전체에 DANGER(HIGH)나 WARNING(MEDIUM)이 단 하나도 없는 완전히 안전한 경우에만 SAFE(LOW) 확인 카드 1개만 반환하세요.
+2) DANGER(HIGH)와 WARNING(MEDIUM) 항목은 가장 치명적이고 실질적인 핵심 쟁점 위주로 최대 5개 이내로 압축하고, 반드시 HIGH → MEDIUM → LOW 순으로 정렬해 반환하세요.
+3) plainExplanation: 미사여구를 빼고 "왜 불리한지 + 체감 리스크(예: 주휴수당 월 약 O만 원 차이, 보증금 공제 분쟁 등)" 중심으로 핵심만 1~2문장(공백 포함 90자 이내)으로 간결하게 작성하세요.
+4) politeMessage와 firmMessage는 riskLevel이 HIGH 또는 MEDIUM인 조항에만 작성하고, LOW 조항에서는 빈 문자열("")을 넣지 말고 필드 자체를 생략하세요.
+  * 실전에서 바로 복사해 쓰기 좋게 군더더기 없이 1~2문장으로 짧고 명확하게 작성하세요.
+  * 상대방은 "${guide.counterpart}"으로, 본인은 "제가/저는"으로 호칭하며 어떤 조항(또는 누락 조건)인지 짚어주세요.
   * HIGH(DANGER) 조항: politeMessage는 법령명 인용을 피한 부드러운 수정·삭제 요청, firmMessage는 관련 기준을 밝힌 단호하고 정중한 수정·삭제 요청.
   * MEDIUM(WARNING) 조항: 불법으로 단정하지 말고, politeMessage는 상대방 반발을 줄이는 부드러운 확인 질문·조율형, firmMessage는 기준 명시·특약 추가를 또렷하게 제안하는 정중한 비즈니스 명확화 제안형.
-- summary: clauses 분석 결과를 바탕으로 가장 주의해야 할 핵심 독소조항·회색지대 포인트와 서명 전 확인할 사항을 2~3문장으로 요약하세요. 위험/주의/안전 건수는 서버가 별도로 계산하므로 summary에서 임의로 개수를 세어 적지 마세요.
+5) summary: clauses 분석 결과를 바탕으로 핵심 포인트와 서명 전 확인 사항을 1~2문장 이내로 압축해 작성하세요. 위험/주의/안전 건수는 서버가 별도로 계산하므로 summary에서 임의로 개수를 세어 적지 마세요.
+- originalText는 계약서 원문을 임의로 각색하지 말고 핵심 문장만 간결히 인용하세요. 필수 방어 특약 누락처럼 계약서에 해당 문구가 없는 경우에는 "(계약서 내 해당 특약 미기재)"로 표기하고, 개인정보 마스킹 규칙을 원문 인용보다 우선하세요.
+- 주민등록번호, 계좌번호, 전화번호, 이메일, 상세 주소 등 개인정보는 originalText를 포함한 모든 출력에서 "○○○"로 가리세요.
+- 글자가 흐리거나 일부가 잘려 문맥이 부족해 판단에 확신이 없으면 needsReview=true로 표시하고 riskLevel은 MEDIUM 이하로 두세요.
+- 참고용 AI 분석이며 최종 법적 효력 판단은 전문가 확인이 필요함을 전제로 어조를 객관적이고 침착하게 유지하세요. 법 조문은 확실한 경우에만 언급하세요.
 - 응답은 반드시 정의된 JSON 스키마 형식만을 정확히 준수해 반환하세요.`;
 }
