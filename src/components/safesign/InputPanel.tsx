@@ -7,6 +7,7 @@ import {
   type ChangeEvent,
   type DragEvent,
   type KeyboardEvent,
+  type RefObject,
 } from 'react';
 import {
   AlertCircle,
@@ -88,6 +89,7 @@ export interface InputPanelProps {
   onContractTextChange: (text: string) => void;
   imageFile: File | null;
   imagePreviewUrl: string | null;
+  fileInputRef?: RefObject<HTMLInputElement | null>;
   onImageSelect: (file: File) => void;
   onImageRemove: () => void;
   disabled?: boolean;
@@ -101,12 +103,14 @@ export function InputPanel({
   onContractTextChange,
   imageFile,
   imagePreviewUrl,
+  fileInputRef: externalFileInputRef,
   onImageSelect,
   onImageRemove,
   disabled = false,
 }: InputPanelProps) {
   const baseId = useId();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const internalFileInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = externalFileInputRef ?? internalFileInputRef;
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);

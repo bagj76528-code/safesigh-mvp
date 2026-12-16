@@ -7,6 +7,7 @@ import {
   FileWarning,
   Info,
   Lock,
+  Pencil,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
@@ -69,7 +70,8 @@ export interface ResultReportProps {
   affiliateBanner?: ReactNode;
   onNotify: (message: string, variant?: 'success' | 'error') => void;
   onOpenProModal: () => void;
-  onReset: () => void;
+  onNewAnalysis: () => void;
+  onEditAndReanalyze: () => void;
 }
 
 export function ResultReport({
@@ -78,7 +80,8 @@ export function ResultReport({
   affiliateBanner,
   onNotify,
   onOpenProModal,
-  onReset,
+  onNewAnalysis,
+  onEditAndReanalyze,
 }: ResultReportProps) {
   if (result.status !== 'OK') {
     const primaryMessage = NON_OK_GUIDANCE[result.status];
@@ -105,14 +108,22 @@ export function ResultReport({
             </p>
           ) : null}
 
-          <div className="mt-6">
+          <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row">
             <button
               type="button"
-              onClick={onReset}
-              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:w-auto"
+              onClick={onNewAnalysis}
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:w-auto"
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
-              <span>다른 계약서 다시 분석하기</span>
+              <span>다른 계약서 분석하기</span>
+            </button>
+            <button
+              type="button"
+              onClick={onEditAndReanalyze}
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white px-5 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:w-auto"
+            >
+              <Pencil className="h-4 w-4 text-slate-400" aria-hidden="true" />
+              <span>현재 내용 수정해서 재분석</span>
             </button>
           </div>
         </div>
@@ -325,15 +336,24 @@ export function ResultReport({
       {/* 맞춤 제휴 배너 (PRO 카드 바로 아래, 다시 분석하기 버튼 위) */}
       {affiliateBanner ?? null}
 
-      {/* 하단 다른 계약서 다시 분석하기 버튼 */}
-      <div className="pt-2">
+      {/* 하단 재분석 버튼 영역: 새 계약서 전체 초기화 + 현재 내용 수정 재분석 */}
+      <div className="flex flex-col gap-2.5 pt-2 sm:flex-row">
         <button
           type="button"
-          onClick={onReset}
-          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white px-5 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+          onClick={onNewAnalysis}
+          className="inline-flex h-12 w-full flex-1 items-center justify-center gap-2 rounded-2xl bg-slate-900 px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
         >
-          <RotateCcw className="h-4 w-4 text-slate-500" aria-hidden="true" />
-          <span>다른 계약서 다시 분석하기</span>
+          <RotateCcw className="h-4 w-4 text-indigo-300" aria-hidden="true" />
+          <span>다른 계약서 분석하기</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onEditAndReanalyze}
+          className="inline-flex h-12 w-full flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white px-5 text-sm font-semibold text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+        >
+          <Pencil className="h-4 w-4 text-slate-400" aria-hidden="true" />
+          <span>현재 내용 수정해서 재분석</span>
         </button>
       </div>
     </section>

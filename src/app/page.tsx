@@ -104,6 +104,7 @@ export default function SafeSignPage() {
     isOpen: boolean;
     tab: LegalModalTab;
   }>({ isOpen: false, tab: 'disclaimer' });
+  const [inputResetSeq, setInputResetSeq] = useState(0);
   const [scrollToResultSeq, setScrollToResultSeq] = useState(0);
 
   const openLegalModal = useCallback((tab: LegalModalTab) => {
@@ -116,6 +117,7 @@ export default function SafeSignPage() {
 
   const inputSectionRef = useRef<HTMLElement | null>(null);
   const resultSectionRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewUrlRef = useRef<string | null>(null);
   const inFlightRef = useRef(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -311,7 +313,29 @@ export default function SafeSignPage() {
     }
   };
 
-  const handleReset = useCallback(() => {
+  // 다른 계약서 분석하기: 입력·파일·미리보기·동의·결과 모두 완전 초기화 후 최상단 이동
+  const handleNewAnalysis = useCallback(() => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    setContractText('');
+    setImageFile(null);
+    setImagePreviewUrl(null);
+    setResult(null);
+    setIsSample(false);
+    setErrorMessage(null);
+    setPhase('idle');
+    setIsAgreed(false);
+    setInputResetSeq((prev) => prev + 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  // 현재 내용 수정해서 재분석: 기존 입력값은 유지하고 결과만 닫아 입력 화면으로 이동
+  const handleEditAndReanalyze = useCallback(() => {
     setResult(null);
     setIsSample(false);
     setErrorMessage(null);
@@ -476,6 +500,7 @@ export default function SafeSignPage() {
               aria-labelledby={getCategoryTabId(category)}
             >
               <InputPanel
+                key={inputResetSeq}
                 category={category}
                 inputMode={inputMode}
                 onInputModeChange={setInputMode}
@@ -483,6 +508,7 @@ export default function SafeSignPage() {
                 onContractTextChange={setContractText}
                 imageFile={imageFile}
                 imagePreviewUrl={imagePreviewUrl}
+                fileInputRef={fileInputRef}
                 onImageSelect={handleImageSelect}
                 onImageRemove={handleImageRemove}
                 disabled={isLoading}
@@ -635,7 +661,8 @@ export default function SafeSignPage() {
               }
               onNotify={showToast}
               onOpenProModal={() => setIsProModalOpen(true)}
-              onReset={handleReset}
+              onNewAnalysis={handleNewAnalysis}
+              onEditAndReanalyze={handleEditAndReanalyze}
             />
           </div>
         ) : null}
