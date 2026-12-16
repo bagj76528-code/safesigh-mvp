@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -64,6 +65,7 @@ const NON_OK_GUIDANCE: Record<Exclude<AnalysisStatus, 'OK'>, string> = {
 export interface ResultReportProps {
   result: ContractAnalysisResult;
   isSample: boolean;
+  affiliateBanner?: ReactNode;
   onNotify: (message: string, variant?: 'success' | 'error') => void;
   onOpenProModal: () => void;
   onReset: () => void;
@@ -72,6 +74,7 @@ export interface ResultReportProps {
 export function ResultReport({
   result,
   isSample,
+  affiliateBanner,
   onNotify,
   onOpenProModal,
   onReset,
@@ -305,6 +308,9 @@ export function ResultReport({
           </button>
         </div>
       </aside>
+
+      {/* 맞춤 제휴 배너 (PRO 카드 바로 아래, 다시 분석하기 버튼 위) */}
+      {affiliateBanner ?? null}
 
       {/* 하단 다른 계약서 다시 분석하기 버튼 */}
       <div className="pt-2">

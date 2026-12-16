@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import {
+  OVERALL_STATUSES,
   isContractCategory,
   type ContractCategory,
+  type OverallStatus,
 } from '@/types/contract';
 
 const ALLOWED_FEATURES = new Set([
@@ -55,6 +57,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+function isOverallStatus(value: unknown): value is OverallStatus {
+  return (
+    typeof value === 'string' &&
+    (OVERALL_STATUSES as readonly string[]).includes(value)
+  );
+}
+
 export async function POST(request: NextRequest) {
   const ip = getClientIp(request);
   if (!checkRateLimit(ip)) {
@@ -79,6 +88,19 @@ export async function POST(request: NextRequest) {
       { error: '요청 데이터가 올바르지 않습니다.' },
       { status: 400 },
     );
+  }
+
+  // 제휴 배너 클릭 측정 이벤트 처리
+  if (body.eventType === 'AFFILIATE_CLICK') {
+    const clickedCategory = isContractCategory(body.contractCategory)
+      ? body.contractCategory
+      : 'UNKNOWN';
+    const clickedStatus = isOverallStatus(body.overallStatus)
+      ? body.overallStatus
+      : 'UNKNOWN';
+
+    console.log('[METRIC_AFFILIATE_CLICK]', clickedCategory, clickedStatus);
+    return NextResponse.json({ ok: true }, { status: 200 });
   }
 
   const email =

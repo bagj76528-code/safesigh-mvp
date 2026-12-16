@@ -27,6 +27,7 @@ import {
 } from '@/components/safesign/InputPanel';
 import { ResultReport } from '@/components/safesign/ResultReport';
 import { ProWaitlistModal } from '@/components/safesign/ProWaitlistModal';
+import { AffiliateBanner } from '@/components/AffiliateBanner';
 import { Toast, type ToastState } from '@/components/safesign/Toast';
 
 type AnalysisPhase = 'idle' | 'loading' | 'success' | 'error';
@@ -528,6 +529,13 @@ export default function SafeSignPage() {
             <ResultReport
               result={result}
               isSample={isSample}
+              affiliateBanner={
+                <AffiliateBanner
+                  category={category}
+                  status={result.overallStatus}
+                  onNotify={showToast}
+                />
+              }
               onNotify={showToast}
               onOpenProModal={() => setIsProModalOpen(true)}
               onReset={handleReset}
