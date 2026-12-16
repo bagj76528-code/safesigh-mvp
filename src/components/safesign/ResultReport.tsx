@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Crown,
   FileWarning,
+  Info,
   Lock,
   RotateCcw,
   ShieldAlert,
@@ -244,6 +245,18 @@ export function ResultReport({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* 요약 카드 하단 인라인 면책 고지 */}
+      <div className="flex items-start gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-100/80 px-4 py-3 text-xs leading-relaxed text-slate-600">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+        <p>
+          <strong className="font-semibold text-slate-700">안내:</strong> 본 분석
+          결과와 추천 멘트는 AI가 계약서 텍스트를 기반으로 생성한 참고용 정보이며,
+          법률적 효력이나 전문가의 법률·노무 자문을 대체하지 않습니다. 실제 계약
+          수정, 서명 및 분쟁 대응 시에는 반드시 변호사·공인노무사 등 전문가의 확인을
+          거치시기 바랍니다.
+        </p>
       </div>
 
       {/* 조항 카드 리스트 (서버 정렬 순서 그대로 유지) */}

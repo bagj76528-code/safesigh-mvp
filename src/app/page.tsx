@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Check,
   Loader2,
+  Lock,
   Search,
   ShieldCheck,
   Sparkles,
@@ -17,6 +19,8 @@ import {
 } from '@/types/contract';
 import { resizeImageToBase64 } from '@/utils/imageResize';
 import SafeSignEmblem from '@/components/SafeSignEmblem';
+import { AffiliateBanner } from '@/components/AffiliateBanner';
+import { LegalModal, type LegalModalTab } from '@/components/LegalModal';
 import {
   CategoryTabs,
   getCategoryTabId,
@@ -27,7 +31,6 @@ import {
 } from '@/components/safesign/InputPanel';
 import { ResultReport } from '@/components/safesign/ResultReport';
 import { ProWaitlistModal } from '@/components/safesign/ProWaitlistModal';
-import { AffiliateBanner } from '@/components/AffiliateBanner';
 import { Toast, type ToastState } from '@/components/safesign/Toast';
 
 type AnalysisPhase = 'idle' | 'loading' | 'success' | 'error';
@@ -95,8 +98,21 @@ export default function SafeSignPage() {
   const [isSample, setIsSample] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [isAgreed, setIsAgreed] = useState(false);
   const [isProModalOpen, setIsProModalOpen] = useState(false);
+  const [legalModal, setLegalModal] = useState<{
+    isOpen: boolean;
+    tab: LegalModalTab;
+  }>({ isOpen: false, tab: 'disclaimer' });
   const [scrollToResultSeq, setScrollToResultSeq] = useState(0);
+
+  const openLegalModal = useCallback((tab: LegalModalTab) => {
+    setLegalModal({ isOpen: true, tab });
+  }, []);
+
+  const closeLegalModal = useCallback(() => {
+    setLegalModal((prev) => ({ ...prev, isOpen: false }));
+  }, []);
 
   const inputSectionRef = useRef<HTMLElement | null>(null);
   const resultSectionRef = useRef<HTMLDivElement | null>(null);
@@ -209,7 +225,7 @@ export default function SafeSignPage() {
     inputMode === 'text'
       ? contractText.trim().length > 0
       : imageFile !== null;
-  const canAnalyze = hasActiveInput && !isLoading;
+  const canAnalyze = hasActiveInput && isAgreed && !isLoading;
 
   const handleSampleExperience = () => {
     if (isLoading) return;
@@ -436,6 +452,24 @@ export default function SafeSignPage() {
               disabled={isLoading}
             />
 
+            {/* 개인정보 마스킹 권고 배너 (업로드/입력 영역 바로 상단) */}
+            <div className="flex items-start gap-3 rounded-2xl border border-indigo-200/70 bg-indigo-50/50 p-4">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-indigo-600 shadow-xs ring-1 ring-indigo-100">
+                <Lock className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-slate-900 sm:text-sm">
+                  개인정보를 가린 뒤 업로드해 주세요
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                  이름, 주민등록번호, 연락처, 주소, 계좌번호 등 민감한 개인정보는
+                  모자이크하거나 지운 상태로 올려주세요. 입력하신 계약서는 자체
+                  서버에 저장되지 않으며, AI 분석을 위해 외부 API(Google Gemini)로
+                  전송된 후 즉시 파기됩니다.
+                </p>
+              </div>
+            </div>
+
             <div
               id={CATEGORY_PANEL_ID}
               role="tabpanel"
@@ -468,6 +502,69 @@ export default function SafeSignPage() {
                   />
                   <span>{errorMessage}</span>
                 </div>
+              ) : null}
+            </div>
+
+            {/* 필수 동의 체크박스 (분석 시작 버튼 바로 위) */}
+            <div
+              className={`rounded-2xl border p-3.5 transition-colors sm:p-4 ${
+                isAgreed
+                  ? 'border-indigo-300 bg-indigo-50/40'
+                  : hasActiveInput
+                    ? 'border-amber-300/90 bg-amber-50/50'
+                    : 'border-slate-200/90 bg-slate-50/70'
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isAgreed}
+                  aria-labelledby="safesign-consent-label"
+                  disabled={isLoading}
+                  onClick={() => setIsAgreed((prev) => !prev)}
+                  className="mt-0.5 flex h-11 w-11 -m-2.5 shrink-0 items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <span
+                    className={`flex h-5 w-5 items-center justify-center rounded-md border transition-colors ${
+                      isAgreed
+                        ? 'border-indigo-600 bg-indigo-600 text-white'
+                        : 'border-slate-300 bg-white'
+                    }`}
+                  >
+                    {isAgreed ? (
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : null}
+                  </span>
+                </button>
+
+                <div className="min-w-0 flex-1 text-xs leading-relaxed text-slate-700 sm:text-[13px]">
+                  <span
+                    id="safesign-consent-label"
+                    onClick={() => {
+                      if (!isLoading) setIsAgreed((prev) => !prev);
+                    }}
+                    className="cursor-pointer select-none"
+                  >
+                    <strong className="font-bold text-indigo-700">[필수]</strong>{' '}
+                    계약서 내 개인정보(주민번호·연락처·계좌 등)를 직접 가렸으며, AI
+                    분석을 위한 해외 서버(Google LLC) 전송 및 AI 분석의 참고용
+                    한계(법률 자문 아님)를 확인하고 동의합니다.
+                  </span>{' '}
+                  <button
+                    type="button"
+                    onClick={() => openLegalModal('privacy')}
+                    className="inline font-semibold text-indigo-700 underline decoration-indigo-300 underline-offset-2 transition-colors hover:text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                  >
+                    [상세 보기]
+                  </button>
+                </div>
+              </div>
+
+              {hasActiveInput && !isAgreed && !isLoading ? (
+                <p className="mt-2 pl-8 text-[11px] font-medium text-amber-800">
+                  위 필수 동의 항목을 체크하면 AI 분석을 시작할 수 있어요.
+                </p>
               ) : null}
             </div>
 
@@ -544,15 +641,43 @@ export default function SafeSignPage() {
         ) : null}
       </main>
 
-      {/* 하단 고정 면책 안내 */}
-      <footer className="mt-auto border-t border-slate-100 bg-white/80">
-        <div className="mx-auto w-full max-w-3xl px-4 py-4 text-center sm:px-6">
+      {/* 하단 전역 푸터 */}
+      <footer className="mt-auto border-t border-slate-200 bg-white">
+        <div className="mx-auto w-full max-w-3xl space-y-3 px-4 py-6 text-center sm:px-6">
           <p className="text-xs leading-relaxed text-slate-500">
-            본 분석 결과는 참고용이며 공식 법률 자문을 대신하지 않습니다.
-            개인정보는 가리고 업로드해 주세요.
+            세이프사인(SafeSign)은 계약서 검토를 돕는 AI 텍스트 분석 유틸리티이며,
+            법무법인 또는 법률·노무 자문 서비스가 아닙니다. 제공되는 분석 결과 및
+            수정 멘트 초안은 참고용으로만 활용해 주시기 바라며, 이를 근거로 한 계약
+            체결·분쟁 등에 대해 서비스 운영자는 법적 책임을 지지 않습니다.
           </p>
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-600">
+            <button
+              type="button"
+              onClick={() => openLegalModal('disclaimer')}
+              className="inline-flex min-h-[44px] items-center px-2 underline decoration-slate-300 underline-offset-4 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+            >
+              면책 고지 및 이용 안내
+            </button>
+            <span aria-hidden="true" className="text-slate-300">
+              ·
+            </span>
+            <button
+              type="button"
+              onClick={() => openLegalModal('privacy')}
+              className="inline-flex min-h-[44px] items-center px-2 underline decoration-slate-300 underline-offset-4 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+            >
+              개인정보 처리 및 국외 이전 안내
+            </button>
+          </div>
         </div>
       </footer>
+
+      {/* 법률 면책 및 개인정보 국외 이전 상세 모달 */}
+      <LegalModal
+        isOpen={legalModal.isOpen}
+        initialTab={legalModal.tab}
+        onClose={closeLegalModal}
+      />
 
       {/* PRO 리포트 사전 신청 모달 */}
       <ProWaitlistModal
