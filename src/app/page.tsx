@@ -27,6 +27,7 @@ import {
 } from '@/components/safesign/CategoryTabs';
 import {
   InputPanel,
+  isPdfFile,
   type InputMode,
 } from '@/components/safesign/InputPanel';
 import { ResultReport } from '@/components/safesign/ResultReport';
@@ -44,6 +45,26 @@ const LOADING_STEPS = [
   '독소조항 여부를 대조 중입니다...',
   '수정 요청 멘트를 작성 중입니다...',
 ] as const;
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const commaIndex = result.indexOf(',');
+      const base64 = commaIndex >= 0 ? result.slice(commaIndex + 1) : '';
+      if (!base64) {
+        reject(new Error('PDF 파일을 읽는 데 실패했어요. 다시 시도해 주세요.'));
+        return;
+      }
+      resolve(base64);
+    };
+    reader.onerror = () => {
+      reject(new Error('PDF 파일을 읽는 중 오류가 발생했어요.'));
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -157,10 +178,18 @@ export default function SafeSignPage() {
   const handleImageSelect = useCallback((file: File) => {
     if (previewUrlRef.current) {
       URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
     }
+
+    setImageFile(file);
+
+    if (isPdfFile(file)) {
+      setImagePreviewUrl(null);
+      return;
+    }
+
     const nextUrl = URL.createObjectURL(file);
     previewUrlRef.current = nextUrl;
-    setImageFile(file);
     setImagePreviewUrl(nextUrl);
   }, []);
 
@@ -264,11 +293,17 @@ export default function SafeSignPage() {
 
       if (inputMode === 'image') {
         if (!imageFile) {
-          throw new Error('분석할 계약서 이미지를 선택해 주세요.');
+          throw new Error('분석할 계약서 사진 또는 PDF 파일을 선택해 주세요.');
         }
-        const resized = await resizeImageToBase64(imageFile);
-        payload.imageBase64 = resized.base64Data;
-        payload.imageMimeType = resized.mimeType;
+        if (isPdfFile(imageFile)) {
+          const pdfBase64 = await readFileAsBase64(imageFile);
+          payload.imageBase64 = pdfBase64;
+          payload.imageMimeType = 'application/pdf';
+        } else {
+          const resized = await resizeImageToBase64(imageFile);
+          payload.imageBase64 = resized.base64Data;
+          payload.imageMimeType = resized.mimeType;
+        }
       } else {
         payload.contractText = contractText.trim();
       }

@@ -18,6 +18,14 @@ export const SUPPORTED_IMAGE_MIME_TYPES = [
 ] as const;
 export type SupportedImageMimeType = (typeof SUPPORTED_IMAGE_MIME_TYPES)[number];
 
+export const SUPPORTED_FILE_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+] as const;
+export type SupportedFileMimeType = (typeof SUPPORTED_FILE_MIME_TYPES)[number];
+
 export function isContractCategory(value: unknown): value is ContractCategory {
   return (
     typeof value === 'string' &&
@@ -45,6 +53,15 @@ export function isSupportedImageMimeType(
   return (
     typeof value === 'string' &&
     (SUPPORTED_IMAGE_MIME_TYPES as readonly string[]).includes(value)
+  );
+}
+
+export function isSupportedFileMimeType(
+  value: unknown,
+): value is SupportedFileMimeType {
+  return (
+    typeof value === 'string' &&
+    (SUPPORTED_FILE_MIME_TYPES as readonly string[]).includes(value)
   );
 }
 
@@ -87,9 +104,9 @@ export interface AnalyzeRequest {
   /** 생략하면 서버에서 'LABOR'(근로·알바)로 처리 */
   category?: ContractCategory;
   contractText?: string;
-  /** data URL 접두사(data:image/jpeg;base64,)가 있어도 서버에서 제거함 */
+  /** data URL 접두사(data:image/jpeg;base64, 또는 data:application/pdf;base64,)가 있어도 서버에서 제거함 */
   imageBase64?: string;
-  imageMimeType?: SupportedImageMimeType;
+  imageMimeType?: SupportedFileMimeType;
 }
 
 export interface ApiErrorResponse {

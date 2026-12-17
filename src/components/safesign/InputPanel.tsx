@@ -12,10 +12,11 @@ import {
 import {
   AlertCircle,
   FileText,
-  Image as ImageIcon,
+  FileUp,
   Lock,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type { ContractCategory } from '@/types/contract';
 
@@ -23,6 +24,7 @@ export type InputMode = 'text' | 'image';
 
 export const MAX_TEXT_LENGTH = 30_000;
 export const MAX_IMAGE_SIZE_BYTES = 20 * 1024 * 1024;
+export const MAX_PDF_SIZE_BYTES = 3 * 1024 * 1024;
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
@@ -31,7 +33,14 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
 ]);
 
 const ALLOWED_IMAGE_EXT_REGEX = /\.(jpe?g|png|webp)$/i;
+const PDF_EXT_REGEX = /\.pdf$/i;
 const HEIC_EXT_REGEX = /\.(heic|heif)$/i;
+const HWP_EXT_REGEX = /\.(hwp|hwpx)$/i;
+const WORD_EXT_REGEX = /\.(doc|docx)$/i;
+
+export function isPdfFile(file: File): boolean {
+  return file.type === 'application/pdf' || PDF_EXT_REGEX.test(file.name);
+}
 
 const TEXT_PLACEHOLDERS: Record<ContractCategory, string> = {
   LABOR:
@@ -46,17 +55,35 @@ const TEXT_PLACEHOLDERS: Record<ContractCategory, string> = {
 
 const INPUT_TABS: readonly { mode: InputMode; label: string }[] = [
   { mode: 'text', label: '텍스트 붙여넣기' },
-  { mode: 'image', label: '계약서 사진 업로드' },
+  { mode: 'image', label: '사진 · PDF 업로드' },
 ];
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const kb = bytes / 1024;
   if (kb < 1024) return `${kb.toFixed(1)} KB`;
-  return `${(kb / 1024).toFixed(1)} MB`;
+  return `${(kb / 1024).toFixed(2)} MB`;
 }
 
-function validateImageFile(file: File): string | null {
+function validateUploadFile(file: File): string | null {
+  const isHwp =
+    HWP_EXT_REGEX.test(file.name) ||
+    file.type.toLowerCase().includes('hwp');
+
+  if (isHwp) {
+    return "한글(.hwp) 파일은 직접 분석할 수 없습니다. 문서에서 'PDF로 저장' 후 업로드하거나 본문을 복사해 붙여넣어 주세요.";
+  }
+
+  const isWord =
+    WORD_EXT_REGEX.test(file.name) ||
+    file.type === 'application/msword' ||
+    file.type ===
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+  if (isWord) {
+    return "Word(.docx) 파일 업로드는 추후 지원 예정입니다. 지금은 'PDF로 저장' 후 업로드하거나 텍스트를 복사해 붙여넣어 주세요.";
+  }
+
   const isHeic =
     file.type === 'image/heic' ||
     file.type === 'image/heif' ||
@@ -66,16 +93,23 @@ function validateImageFile(file: File): string | null {
     return 'HEIC 형식은 바로 분석할 수 없어요. JPG나 PNG로 바꿔서 올려 주세요.';
   }
 
-  const isAllowedType =
+  if (isPdfFile(file)) {
+    if (file.size > MAX_PDF_SIZE_BYTES) {
+      return 'PDF 파일은 3MB 이하만 분석할 수 있습니다. 용량이 크다면 텍스트를 복사해 붙여넣어 주세요.';
+    }
+    return null;
+  }
+
+  const isAllowedImage =
     ALLOWED_IMAGE_MIME_TYPES.has(file.type) ||
     (file.type === '' && ALLOWED_IMAGE_EXT_REGEX.test(file.name));
 
-  if (!isAllowedType) {
-    return 'JPG, PNG, WEBP 형식의 이미지 파일만 올릴 수 있어요.';
+  if (!isAllowedImage) {
+    return '이미지(JPG/PNG) 또는 PDF 파일만 업로드할 수 있습니다.';
   }
 
   if (file.size > MAX_IMAGE_SIZE_BYTES) {
-    return '파일 크기가 20MB를 초과했어요. 20MB 이하의 이미지를 올려 주세요.';
+    return '이미지 파일 크기가 20MB를 초과했어요. 20MB 이하의 이미지를 올려 주세요.';
   }
 
   return null;
@@ -151,7 +185,7 @@ export function InputPanel({
   const processFile = (file: File | undefined) => {
     if (!file || disabled) return;
 
-    const validationError = validateImageFile(file);
+    const validationError = validateUploadFile(file);
     if (validationError) {
       setFileError(validationError);
       return;
@@ -249,7 +283,7 @@ export function InputPanel({
               {tab.mode === 'text' ? (
                 <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
               ) : (
-                <ImageIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <FileUp className="h-4 w-4 shrink-0" aria-hidden="true" />
               )}
               <span className="whitespace-nowrap">{tab.label}</span>
             </button>
@@ -298,7 +332,7 @@ export function InputPanel({
         ) : null}
       </div>
 
-      {/* 사진 업로드 패널 */}
+      {/* 사진 · PDF 업로드 패널 */}
       <div
         id={imagePanelId}
         role="tabpanel"
@@ -310,14 +344,55 @@ export function InputPanel({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+              accept="image/*,application/pdf,.pdf"
               disabled={disabled}
               onChange={handleFileChange}
               className="sr-only"
-              aria-label="계약서 이미지 파일 선택"
+              aria-label="계약서 이미지 또는 PDF 파일 선택"
             />
 
-            {imageFile && imagePreviewUrl ? (
+            {imageFile && isPdfFile(imageFile) ? (
+              <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 ring-1 ring-rose-200/80">
+                    <FileText className="h-6 w-6" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex shrink-0 items-center rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-rose-700">
+                        PDF
+                      </span>
+                      <p className="truncate text-sm font-semibold text-slate-900">
+                        {imageFile.name}
+                      </p>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {formatFileSize(imageFile.size)} · 분석 준비 완료
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={handleRemoveImage}
+                    aria-label="선택한 PDF 파일 삭제"
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="mt-3 flex justify-end border-t border-slate-200/70 pt-3">
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    다른 파일 선택
+                  </button>
+                </div>
+              </div>
+            ) : imageFile && imagePreviewUrl ? (
               <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-50/60">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-4 py-3">
                   <div className="min-w-0 flex-1">
@@ -335,7 +410,7 @@ export function InputPanel({
                       onClick={() => fileInputRef.current?.click()}
                       className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      사진 변경
+                      파일 변경
                     </button>
                     <button
                       type="button"
@@ -364,7 +439,7 @@ export function InputPanel({
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
-                className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-5 py-10 text-center transition-all ${
+                className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-5 py-9 text-center transition-all ${
                   isDragging
                     ? 'border-indigo-500 bg-indigo-50/50'
                     : 'border-slate-200 bg-slate-50/50 hover:border-slate-300 hover:bg-slate-50'
@@ -373,24 +448,26 @@ export function InputPanel({
                 <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200/80">
                   <Upload className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <p className="text-sm font-semibold text-slate-900">
-                  계약서 사진을 끌어다 놓거나 선택해 주세요
+                <p className="text-sm font-semibold leading-snug text-slate-900">
+                  계약서 사진(JPG/PNG) 또는 PDF 파일 업로드
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                  JPG, PNG, WEBP 지원 · 최대 20MB
-                  <span className="hidden sm:inline"> · </span>
-                  <br className="sm:hidden" />
-                  글자가 선명하게 보이도록 촬영해 주세요
+                  PDF 최대 3MB · 서명 전 초안 권장
                 </p>
+
                 <button
                   type="button"
                   disabled={disabled}
                   onClick={() => fileInputRef.current?.click()}
                   className="mt-4 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <ImageIcon className="h-4 w-4 text-slate-500" aria-hidden="true" />
-                  <span>사진 선택하기</span>
+                  <FileUp className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                  <span>사진 · PDF 선택하기</span>
                 </button>
+
+                <p className="mt-4 inline-flex max-w-full flex-wrap items-center justify-center rounded-full bg-slate-100/90 px-3 py-1 text-[11px] font-medium leading-relaxed text-slate-500">
+                  한글(.hwp) 파일은 &apos;PDF로 저장&apos; 후 업로드해 주세요 · Word(.docx) 지원 예정
+                </p>
               </div>
             )}
 

@@ -13,14 +13,14 @@ import {
   isAnalysisStatus,
   isContractCategory,
   isRiskLevel,
-  isSupportedImageMimeType,
+  isSupportedFileMimeType,
   type AnalyzedClause,
   type ApiErrorResponse,
   type ContractAnalysisResult,
   type ContractCategory,
   type OverallStatus,
   type RiskCount,
-  type SupportedImageMimeType,
+  type SupportedFileMimeType,
 } from '@/types/contract';
 
 export const maxDuration = 60;
@@ -53,6 +53,7 @@ function getThinkingConfig(model: string): ThinkingConfig {
 
 const MAX_TEXT_LENGTH = 30_000;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // Vercel 4.5MB 요청 제한 고려
+const MAX_PDF_BYTES = 3 * 1024 * 1024; // PDF 원본 3MB 제한 (base64 인코딩 시 약 4MB)
 const TARGET_MAX_CLAUSES = 5;
 const HARD_MAX_DANGER_CLAUSES = 20;
 
@@ -63,7 +64,8 @@ const RATE_LIMIT_MAX_KEYS = 2_000;
 
 const ipRequestTimestamps = new Map<string, number[]>();
 
-const DATA_URL_PREFIX_REGEX = /^data:(image\/[a-zA-Z0-9.+-]+);base64,/;
+const DATA_URL_PREFIX_REGEX =
+  /^data:((?:image\/[a-zA-Z0-9.+-]+)|application\/pdf);base64,/i;
 
 function getClientIp(request: NextRequest): string {
   const forwardedFor = request.headers.get('x-forwarded-for');
@@ -304,55 +306,70 @@ export async function POST(request: NextRequest) {
 
   const rawText =
     typeof body.contractText === 'string' ? body.contractText.trim() : '';
-  const rawImage =
-    typeof body.imageBase64 === 'string' ? body.imageBase64.trim() : '';
+  const rawFileBase64 =
+    typeof body.imageBase64 === 'string'
+      ? body.imageBase64.trim()
+      : typeof body.fileBase64 === 'string'
+        ? body.fileBase64.trim()
+        : '';
 
-  if (!rawText && !rawImage) {
+  if (!rawText && !rawFileBase64) {
     return errorResponse(
-      '분석할 계약서 텍스트나 사진을 입력해 주세요.',
+      '분석할 계약서 텍스트, 사진 또는 PDF 파일을 입력해 주세요.',
       400,
     );
   }
 
   const parts: Part[] = [];
 
-  if (rawImage) {
+  if (rawFileBase64) {
     let detectedMime: string | undefined;
-    let cleanBase64 = rawImage;
+    let cleanBase64 = rawFileBase64;
 
-    const prefixMatch = DATA_URL_PREFIX_REGEX.exec(rawImage);
+    const prefixMatch = DATA_URL_PREFIX_REGEX.exec(rawFileBase64);
     if (prefixMatch) {
-      detectedMime = prefixMatch[1];
-      cleanBase64 = rawImage.slice(prefixMatch[0].length);
+      detectedMime = prefixMatch[1]?.toLowerCase();
+      cleanBase64 = rawFileBase64.slice(prefixMatch[0].length);
     }
 
     cleanBase64 = cleanBase64.replace(/\s+/g, '');
 
     if (!cleanBase64) {
-      return errorResponse('이미지 데이터가 비어 있습니다.', 400);
+      return errorResponse('업로드된 파일 데이터가 비어 있습니다.', 400);
     }
 
+    const rawMimeFromBody =
+      typeof body.imageMimeType === 'string'
+        ? body.imageMimeType.trim().toLowerCase()
+        : typeof body.fileMimeType === 'string'
+          ? body.fileMimeType.trim().toLowerCase()
+          : undefined;
+
+    const candidateMime = rawMimeFromBody ?? detectedMime ?? 'image/jpeg';
+
+    if (!isSupportedFileMimeType(candidateMime)) {
+      return errorResponse(
+        '이미지(JPG/PNG/WEBP) 또는 PDF 파일만 분석할 수 있습니다.',
+        400,
+      );
+    }
+
+    const mimeType: SupportedFileMimeType = candidateMime;
     const estimatedBytes = estimateBase64Bytes(cleanBase64);
-    if (estimatedBytes > MAX_IMAGE_BYTES) {
+
+    if (mimeType === 'application/pdf' && estimatedBytes > MAX_PDF_BYTES) {
+      return errorResponse(
+        'PDF 파일은 3MB 이하만 분석할 수 있습니다. 용량이 크다면 텍스트를 복사해 붙여넣어 주세요.',
+        413,
+      );
+    }
+
+    if (mimeType !== 'application/pdf' && estimatedBytes > MAX_IMAGE_BYTES) {
       return errorResponse(
         '이미지 용량이 너무 커요. 사진 크기를 줄여서 다시 시도해 주세요.',
         413,
       );
     }
-
-    const candidateMime =
-      typeof body.imageMimeType === 'string'
-        ? body.imageMimeType
-        : detectedMime ?? 'image/jpeg';
-
-    if (!isSupportedImageMimeType(candidateMime)) {
-      return errorResponse(
-        'JPG, PNG, WEBP 형식의 이미지만 분석할 수 있어요.',
-        400,
-      );
-    }
-
-    const mimeType: SupportedImageMimeType = candidateMime;
 
     parts.push(
       {
@@ -362,7 +379,10 @@ export async function POST(request: NextRequest) {
         },
       },
       {
-        text: '첨부된 계약서 이미지를 꼼꼼히 읽고 시스템 규칙에 따라 JSON 형식으로 분석해 주세요.',
+        text:
+          mimeType === 'application/pdf'
+            ? '첨부된 계약서 PDF 문서(텍스트 및 스캔 페이지 포함)를 꼼꼼히 읽고 시스템 규칙에 따라 JSON 형식으로 분석해 주세요.'
+            : '첨부된 계약서 이미지를 꼼꼼히 읽고 시스템 규칙에 따라 JSON 형식으로 분석해 주세요.',
       },
     );
   } else {
