@@ -20,14 +20,13 @@ import {
   type ContractCategory,
   type OverallStatus,
   type RiskCount,
-  type RiskLevel,
   type SupportedImageMimeType,
 } from '@/types/contract';
 
 export const maxDuration = 60;
 export const preferredRegion = ['icn1'];
 
-// 응답 속도·안정성 최우선 Flash 모델 순서 (3.1-flash-lite는 thinkingBudget:0으로 초고속 동작)
+// 응답 속도·정확도 균형 Flash 모델 순서 (3.1-flash-lite는 thinkingBudget: 512로 빠른 검산 수행)
 const DEFAULT_GEMINI_MODELS = [
   'gemini-3.1-flash-lite',
   'gemini-3.5-flash-lite',
@@ -44,16 +43,18 @@ function getCandidateModels(): string[] {
 }
 
 function getThinkingConfig(model: string): ThinkingConfig {
-  // Gemini 3.5+ 계열은 thinkingBudget 지정 시 400 오류가 발생하므로 thinkingLevel: MINIMAL 사용
+  // Gemini 3.5+ 계열은 thinkingBudget 지정 시 400 오류가 발생하므로 균형 잡힌 thinkingLevel: LOW 사용
   if (/gemini-(?:3\.[5-9]|[4-9]\.)/i.test(model)) {
-    return { thinkingLevel: ThinkingLevel.MINIMAL };
+    return { thinkingLevel: ThinkingLevel.LOW };
   }
-  return { thinkingBudget: 0 };
+  // 복합 조건(초단시간 보험, 소액 월세 특약, 중복 제거) 검산 여유를 확보하는 절충 추론 예산
+  return { thinkingBudget: 512 };
 }
 
 const MAX_TEXT_LENGTH = 30_000;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // Vercel 4.5MB 요청 제한 고려
-const MAX_CLAUSES = 5;
+const TARGET_MAX_CLAUSES = 5;
+const HARD_MAX_DANGER_CLAUSES = 20;
 
 // 간단한 인메모리 IP 레이트 리밋 (분당 5회)
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -61,12 +62,6 @@ const RATE_LIMIT_MAX_REQUESTS = 5;
 const RATE_LIMIT_MAX_KEYS = 2_000;
 
 const ipRequestTimestamps = new Map<string, number[]>();
-
-const RISK_PRIORITY: Record<RiskLevel, number> = {
-  HIGH: 0,
-  MEDIUM: 1,
-  LOW: 2,
-};
 
 const DATA_URL_PREFIX_REGEX = /^data:(image\/[a-zA-Z0-9.+-]+);base64,/;
 
@@ -214,29 +209,35 @@ function normalizeModelOutput(raw: unknown): ContractAnalysisResult | null {
     parsedClauses.push(clause);
   }
 
-  // 위험도 높은 순(HIGH → MEDIUM → LOW) 정렬
-  // DANGER(HIGH)나 WARNING(MEDIUM)이 있으면 핵심 쟁점 최대 5개만 유지하고 SAFE(LOW) 생략,
-  // 완전히 안전한 계약서(HIGH/MEDIUM 0건)인 경우에만 SAFE(LOW) 확인 카드 1개 유지
-  const hasRiskyClauses = parsedClauses.some(
-    (clause) => clause.riskLevel === 'HIGH' || clause.riskLevel === 'MEDIUM',
+  // 위험도별 분류 (기존 순서 유지)
+  // - DANGER(HIGH)는 개수 제한 때문에 절대 누락하지 않고 모두 유지
+  // - WARNING(MEDIUM)은 전체가 가급적 5개 이내가 되도록 남은 슬롯만큼 압축 유지
+  // - DANGER/WARNING이 1건 이상 있으면 SAFE(LOW) 생략, 완전히 안전할 때만 SAFE(LOW) 1건 반환
+  const highClauses = parsedClauses
+    .filter((clause) => clause.riskLevel === 'HIGH')
+    .slice(0, HARD_MAX_DANGER_CLAUSES);
+  const mediumClauses = parsedClauses.filter(
+    (clause) => clause.riskLevel === 'MEDIUM',
+  );
+  const lowClauses = parsedClauses.filter(
+    (clause) => clause.riskLevel === 'LOW',
   );
 
-  const filteredClauses = hasRiskyClauses
-    ? parsedClauses.filter((clause) => clause.riskLevel !== 'LOW')
-    : parsedClauses.slice(0, 1);
+  const selectedClauses: Omit<AnalyzedClause, 'id'>[] =
+    highClauses.length > 0 || mediumClauses.length > 0
+      ? [
+          ...highClauses,
+          ...mediumClauses.slice(
+            0,
+            Math.max(0, TARGET_MAX_CLAUSES - highClauses.length),
+          ),
+        ]
+      : lowClauses.slice(0, 1);
 
-  const sortedClauses = filteredClauses
-    .map((clause, index) => ({ clause, index }))
-    .sort((a, b) => {
-      const diff =
-        RISK_PRIORITY[a.clause.riskLevel] - RISK_PRIORITY[b.clause.riskLevel];
-      return diff !== 0 ? diff : a.index - b.index;
-    })
-    .slice(0, MAX_CLAUSES)
-    .map<AnalyzedClause>(({ clause }, idx) => ({
-      id: `clause-${idx + 1}`,
-      ...clause,
-    }));
+  const sortedClauses: AnalyzedClause[] = selectedClauses.map((clause, idx) => ({
+    id: `clause-${idx + 1}`,
+    ...clause,
+  }));
 
   const riskCount: RiskCount = { high: 0, medium: 0, low: 0 };
   for (const clause of sortedClauses) {

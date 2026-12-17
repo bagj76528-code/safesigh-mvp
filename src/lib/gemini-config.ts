@@ -18,7 +18,7 @@ export const analysisResponseSchema: Schema = {
     clauses: {
       type: Type.ARRAY,
       description:
-        '위험도 높은 순(HIGH → MEDIUM → LOW)으로 정렬된 최대 5개 핵심 조항. HIGH/MEDIUM이 있으면 LOW는 생략, 전혀 없을 때만 LOW 1개 반환. status가 OK가 아니면 빈 배열.',
+        '위험도 높은 순(HIGH → MEDIUM → LOW)으로 정렬된 핵심 조항. HIGH(DANGER)는 모두 포함하고 MEDIUM(WARNING)은 전체가 가급적 5개 이내가 되도록 압축. HIGH/MEDIUM이 있으면 LOW는 생략, 전혀 없을 때만 LOW 1개 반환. status가 OK가 아니면 빈 배열.',
       items: {
         type: Type.OBJECT,
         properties: {
@@ -201,7 +201,7 @@ C. 프리랜서·외주 용역 계약서 (FREELANCE) — 클라이언트 방어�
 
 [4. 출력 간결화 및 스키마 준수 규칙 — 속도·가독성 최우선]
 1) SAFE(riskLevel="LOW") 조항은 개별 카드를 길게 생성하지 말고 생략하세요. 단, 계약서 전체에 DANGER(HIGH)나 WARNING(MEDIUM)이 단 하나도 없는 완전히 안전한 경우에만 SAFE(LOW) 확인 카드 1개만 반환하세요.
-2) DANGER(HIGH)와 WARNING(MEDIUM) 항목은 가장 치명적이고 실질적인 핵심 쟁점 위주로 최대 5개 이내로 압축하고, 반드시 HIGH → MEDIUM → LOW 순으로 정렬해 반환하세요.
+2) DANGER(HIGH, 명백한 위법) 조항은 개수 제한 때문에 절대 생략하지 말고 모두 포함하세요. WARNING(MEDIUM, 합법적 회색지대)은 실질적 불이익이 큰 핵심 쟁점 위주로 선별해 전체 카드가 가급적 5개 이내로 깔끔하게 정리되도록 압축하세요. (단, DANGER 자체가 5개를 넘는 극단적 독소 계약서라면 DANGER 전부를 유지하세요.) 모든 조항은 반드시 HIGH → MEDIUM → LOW 순으로 정렬하세요.
 3) plainExplanation: 미사여구를 빼고 "왜 불리한지 + 체감 리스크(예: 주휴수당 월 약 O만 원 차이, 보증금 공제 분쟁 등)" 중심으로 핵심만 1~2문장(공백 포함 90자 이내)으로 간결하게 작성하세요.
 4) politeMessage와 firmMessage는 riskLevel이 HIGH 또는 MEDIUM인 조항에만 작성하고, LOW 조항에서는 빈 문자열("")을 넣지 말고 필드 자체를 생략하세요.
   * 실전에서 바로 복사해 쓰기 좋게 군더더기 없이 1~2문장으로 짧고 명확하게 작성하세요.
