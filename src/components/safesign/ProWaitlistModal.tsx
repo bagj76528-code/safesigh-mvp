@@ -17,15 +17,21 @@ import {
   X,
 } from 'lucide-react';
 import type { ContractCategory } from '@/types/contract';
+import {
+  PRICING_PLANS,
+  getPricingPlanById,
+  type PricingPlanId,
+} from './pricingPlans';
 
 const FEATURE_OPTIONS = [
-  'PDF 저장',
-  '수정 특약 생성',
-  '다중 페이지 업로드',
+  '체크포인트 PDF 정리본',
+  '변경점 대조(Diff) 도구',
+  '협의 메시지 템플릿',
 ] as const;
 
 export interface ProWaitlistModalProps {
   isOpen: boolean;
+  initialPlanId: PricingPlanId;
   contractCategory: ContractCategory;
   onClose: () => void;
 }
@@ -34,15 +40,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-export function ProWaitlistModal({
-  isOpen,
+interface ProWaitlistModalDialogProps {
+  initialPlanId: PricingPlanId;
+  contractCategory: ContractCategory;
+  onClose: () => void;
+}
+
+function ProWaitlistModalDialog({
+  initialPlanId,
   contractCategory,
   onClose,
-}: ProWaitlistModalProps) {
+}: ProWaitlistModalDialogProps) {
   const titleId = useId();
   const emailInputId = useId();
+  const planRadioName = useId();
   const emailInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [selectedPlanId, setSelectedPlanId] =
+    useState<PricingPlanId>(initialPlanId);
   const [email, setEmail] = useState('');
   const [selectedFeatures, setSelectedFeatures] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -50,8 +65,6 @@ export function ProWaitlistModal({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
-
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !isSubmitting) {
         onClose();
@@ -66,20 +79,7 @@ export function ProWaitlistModal({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, isSubmitting, isSubmitted, onClose]);
-
-  if (!isOpen) {
-    return null;
-  }
-
-  const handleClose = () => {
-    if (isSubmitting) return;
-    setEmail('');
-    setSelectedFeatures([]);
-    setErrorMessage(null);
-    setIsSubmitted(false);
-    onClose();
-  };
+  }, [isSubmitting, isSubmitted, onClose]);
 
   const toggleFeature = (feature: string) => {
     setSelectedFeatures((prev) =>
@@ -88,6 +88,8 @@ export function ProWaitlistModal({
         : [...prev, feature],
     );
   };
+
+  const activePlan = getPricingPlanById(selectedPlanId);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -108,8 +110,10 @@ export function ProWaitlistModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: trimmedEmail,
-          selectedFeatures,
+          selected_plan: activePlan.payloadValue,
+          contract_type: contractCategory,
           contractCategory,
+          selectedFeatures,
         }),
       });
 
@@ -124,7 +128,7 @@ export function ProWaitlistModal({
         const apiError =
           isRecord(parsed) && typeof parsed.error === 'string'
             ? parsed.error
-            : '예약 처리 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.';
+            : '신청 처리 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.';
         setErrorMessage(apiError);
         return;
       }
@@ -141,8 +145,8 @@ export function ProWaitlistModal({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
       onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          handleClose();
+        if (event.target === event.currentTarget && !isSubmitting) {
+          onClose();
         }
       }}
     >
@@ -154,7 +158,9 @@ export function ProWaitlistModal({
       >
         <button
           type="button"
-          onClick={handleClose}
+          onClick={() => {
+            if (!isSubmitting) onClose();
+          }}
           disabled={isSubmitting}
           aria-label="모달 닫기"
           className="absolute top-4 right-4 inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
@@ -171,14 +177,18 @@ export function ProWaitlistModal({
               id={titleId}
               className="mt-4 text-lg font-bold tracking-tight text-slate-900"
             >
-              예약이 완료되었습니다!
+              오픈 알림 신청이 완료되었습니다!
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              예약이 완료되었습니다! 오픈 소식을 가장 먼저 전해드릴게요.
+              선택하신{' '}
+              <strong className="font-semibold text-indigo-700">
+                {activePlan.name} ({activePlan.price})
+              </strong>{' '}
+              플랜 정식 오픈 시 얼리버드 혜택을 가장 먼저 보내드릴게요.
             </p>
             <button
               type="button"
-              onClick={handleClose}
+              onClick={onClose}
               className="mt-6 inline-flex h-12 w-full items-center justify-center rounded-2xl bg-slate-900 px-5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
             >
               확인
@@ -186,27 +196,66 @@ export function ProWaitlistModal({
           </div>
         ) : (
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
-              <Sparkles className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-              <span>PRO 사전 신청 혜택</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
+              <Sparkles className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+              <span>얼리버드 오픈 알림 신청</span>
             </span>
 
             <h3
               id={titleId}
               className="mt-3 pr-8 text-lg font-bold tracking-tight text-slate-900 sm:text-xl"
             >
-              현재 결제 기능을 준비 중입니다!
+              가장 필요한 플랜을 선택해 주세요
             </h3>
 
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              이메일을 남겨주시면 정식 오픈 시{' '}
-              <strong className="font-bold text-indigo-700">
-                프리미엄 리포트 3회 무료 이용권
-              </strong>
-              을 가장 먼저 보내드릴게요.
+            <p className="mt-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-600 ring-1 ring-slate-200/70 sm:text-[13px]">
+              현재 무료 MVP 기간입니다. 실제 결제 전 가장 필요한 플랜을 선택해
+              주시면 정식 오픈 시 얼리버드 혜택을 보내드립니다.
             </p>
 
             <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+              {/* 3개 플랜 선택 라디오 그룹 */}
+              <fieldset>
+                <legend className="mb-2 text-xs font-semibold text-slate-700">
+                  희망 플랜 선택 <span className="text-rose-600">*</span>
+                </legend>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {PRICING_PLANS.map((plan) => {
+                    const isChecked = selectedPlanId === plan.id;
+                    return (
+                      <label
+                        key={plan.id}
+                        className={`flex min-h-[48px] cursor-pointer flex-row items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-all sm:flex-col sm:items-start sm:justify-center sm:gap-0.5 ${
+                          isChecked
+                            ? 'border-indigo-500 bg-indigo-50/70 text-indigo-950 ring-1 ring-indigo-500/20'
+                            : 'border-slate-200/90 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name={planRadioName}
+                          value={plan.id}
+                          checked={isChecked}
+                          disabled={isSubmitting}
+                          onChange={() => setSelectedPlanId(plan.id)}
+                          className="sr-only"
+                        />
+                        <span className="text-xs font-bold">
+                          {plan.shortLabel}
+                        </span>
+                        <span
+                          className={`text-[11px] font-medium ${
+                            isChecked ? 'text-indigo-700' : 'text-slate-400'
+                          }`}
+                        >
+                          {plan.unit}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
               {/* 이메일 입력 */}
               <div>
                 <label
@@ -238,7 +287,7 @@ export function ProWaitlistModal({
               {/* 선택 설문 체크박스 */}
               <fieldset>
                 <legend className="mb-2 text-xs font-semibold text-slate-700">
-                  가장 필요한 기능{' '}
+                  가장 기대되는 도구{' '}
                   <span className="font-normal text-slate-400">(복수 선택 가능)</span>
                 </legend>
                 <div className="space-y-2">
@@ -301,10 +350,10 @@ export function ProWaitlistModal({
                     <span className="inline-flex animate-spin" aria-hidden="true">
                       <Loader2 className="h-4 w-4" />
                     </span>
-                    <span>예약 중...</span>
+                    <span>신청 중...</span>
                   </>
                 ) : (
-                  <span>3회 무료 이용권 예약하기</span>
+                  <span>얼리버드 오픈 알림 신청하기</span>
                 )}
               </button>
             </form>
@@ -312,5 +361,22 @@ export function ProWaitlistModal({
         )}
       </div>
     </div>
+  );
+}
+
+export function ProWaitlistModal({
+  isOpen,
+  initialPlanId,
+  contractCategory,
+  onClose,
+}: ProWaitlistModalProps) {
+  if (!isOpen) return null;
+  return (
+    <ProWaitlistModalDialog
+      key={initialPlanId}
+      initialPlanId={initialPlanId}
+      contractCategory={contractCategory}
+      onClose={onClose}
+    />
   );
 }

@@ -31,6 +31,7 @@ import {
 } from '@/components/safesign/InputPanel';
 import { ResultReport } from '@/components/safesign/ResultReport';
 import { ProWaitlistModal } from '@/components/safesign/ProWaitlistModal';
+import type { PricingPlanId } from '@/components/safesign/pricingPlans';
 import { Toast, type ToastState } from '@/components/safesign/Toast';
 
 type AnalysisPhase = 'idle' | 'loading' | 'success' | 'error';
@@ -99,13 +100,24 @@ export default function SafeSignPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [isAgreed, setIsAgreed] = useState(false);
-  const [isProModalOpen, setIsProModalOpen] = useState(false);
+  const [proModal, setProModal] = useState<{
+    isOpen: boolean;
+    planId: PricingPlanId;
+  }>({ isOpen: false, planId: 'pack3_6900' });
   const [legalModal, setLegalModal] = useState<{
     isOpen: boolean;
     tab: LegalModalTab;
   }>({ isOpen: false, tab: 'disclaimer' });
   const [inputResetSeq, setInputResetSeq] = useState(0);
   const [scrollToResultSeq, setScrollToResultSeq] = useState(0);
+
+  const openProModal = useCallback((planId: PricingPlanId) => {
+    setProModal({ isOpen: true, planId });
+  }, []);
+
+  const closeProModal = useCallback(() => {
+    setProModal((prev) => ({ ...prev, isOpen: false }));
+  }, []);
 
   const openLegalModal = useCallback((tab: LegalModalTab) => {
     setLegalModal({ isOpen: true, tab });
@@ -651,6 +663,7 @@ export default function SafeSignPage() {
           <div ref={resultSectionRef} className="scroll-mt-24">
             <ResultReport
               result={result}
+              category={category}
               isSample={isSample}
               affiliateBanner={
                 <AffiliateBanner
@@ -660,7 +673,7 @@ export default function SafeSignPage() {
                 />
               }
               onNotify={showToast}
-              onOpenProModal={() => setIsProModalOpen(true)}
+              onOpenProModal={openProModal}
               onNewAnalysis={handleNewAnalysis}
               onEditAndReanalyze={handleEditAndReanalyze}
             />
@@ -706,11 +719,12 @@ export default function SafeSignPage() {
         onClose={closeLegalModal}
       />
 
-      {/* PRO 리포트 사전 신청 모달 */}
+      {/* 3단계 플랜 사전 신청 모달 */}
       <ProWaitlistModal
-        isOpen={isProModalOpen}
+        isOpen={proModal.isOpen}
+        initialPlanId={proModal.planId}
         contractCategory={category}
-        onClose={() => setIsProModalOpen(false)}
+        onClose={closeProModal}
       />
 
       {/* 복사/알림 토스트 */}

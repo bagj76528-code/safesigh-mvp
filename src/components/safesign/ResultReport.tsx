@@ -2,11 +2,11 @@ import type { ReactNode } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
+  Bell,
+  Check,
   CheckCircle2,
-  Crown,
   FileWarning,
   Info,
-  Lock,
   Pencil,
   RotateCcw,
   ShieldAlert,
@@ -17,9 +17,15 @@ import {
 import type {
   AnalysisStatus,
   ContractAnalysisResult,
+  ContractCategory,
   OverallStatus,
 } from '@/types/contract';
 import { ClauseCard } from './ClauseCard';
+import {
+  PRICING_PLANS,
+  getRecommendedPlanInfo,
+  type PricingPlanId,
+} from './pricingPlans';
 
 interface OverallBannerStyle {
   label: string;
@@ -66,16 +72,18 @@ const NON_OK_GUIDANCE: Record<Exclude<AnalysisStatus, 'OK'>, string> = {
 
 export interface ResultReportProps {
   result: ContractAnalysisResult;
+  category: ContractCategory;
   isSample: boolean;
   affiliateBanner?: ReactNode;
   onNotify: (message: string, variant?: 'success' | 'error') => void;
-  onOpenProModal: () => void;
+  onOpenProModal: (planId: PricingPlanId) => void;
   onNewAnalysis: () => void;
   onEditAndReanalyze: () => void;
 }
 
 export function ResultReport({
   result,
+  category,
   isSample,
   affiliateBanner,
   onNotify,
@@ -298,39 +306,100 @@ export function ResultReport({
         )}
       </div>
 
-      {/* 프리미엄 기능 잠금 카드 (Fake Door) */}
+      {/* 타깃별 3단계 플랜 선택 카드 섹션 (수요 검증) */}
       <aside
-        aria-label="PRO 리포트 안내"
-        className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 to-indigo-950 p-5 text-white shadow-md ring-1 ring-indigo-500/20 sm:p-6"
+        aria-label="정식 버전 플랜 안내"
+        className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6"
       >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-indigo-500/20 blur-2xl"
-        />
-
-        <div className="relative z-10">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/15 px-3 py-1 text-xs font-bold tracking-tight text-amber-300">
-            <Crown className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>PRO 리포트</span>
+        <div className="mb-4">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/70 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
+            <Sparkles className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+            <span>정식 오픈 예정 플랜</span>
           </span>
-
-          <h3 className="mt-3 text-base font-bold leading-snug tracking-tight text-white sm:text-lg">
-            심층 리포트 PDF 저장 &amp; 맞춤형 수정 특약 3종 받기
+          <h3 className="mt-2.5 text-base font-bold tracking-tight text-slate-900 sm:text-lg">
+            PDF 정리본과 변경점 대조 도구가 필요하신가요?
           </h3>
-
-          <p className="mt-2 text-xs leading-relaxed text-slate-300 sm:text-sm">
-            상대방에게 바로 전달할 수 있는 공식 수정 특약 문구와 깔끔한 PDF 리포트를 받아보세요.
+          <p className="mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm">
+            내 상황에 맞는 플랜을 선택해 두시면 정식 오픈 시 얼리버드 혜택을 가장 먼저 보내드려요.
           </p>
-
-          <button
-            type="button"
-            onClick={onOpenProModal}
-            className="mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 text-sm font-bold text-slate-950 shadow-sm transition-all hover:bg-amber-300 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
-          >
-            <Lock className="h-4 w-4" aria-hidden="true" />
-            <span>1,900원으로 잠금 해제하기</span>
-          </button>
         </div>
+
+        {(() => {
+          const recommended = getRecommendedPlanInfo(category);
+          return (
+            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+              {PRICING_PLANS.map((plan) => {
+                const isRecommended = plan.id === recommended.planId;
+                return (
+                  <div
+                    key={plan.id}
+                    className={`flex flex-col rounded-2xl border p-4 transition-all ${
+                      isRecommended
+                        ? 'border-indigo-500 bg-indigo-50/30 shadow-sm ring-1 ring-indigo-500/20'
+                        : 'border-slate-200/90 bg-slate-50/40'
+                    }`}
+                  >
+                    <div className="flex min-h-[24px] items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-slate-900">
+                        {plan.name}
+                      </span>
+                      {isRecommended ? (
+                        <span className="shrink-0 rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                          {recommended.badgeText}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="mt-2.5 flex items-baseline gap-1.5">
+                      <span className="text-xl font-extrabold tracking-tight text-slate-900">
+                        {plan.price}
+                      </span>
+                      <span className="text-xs font-medium text-slate-500">
+                        / {plan.unit}
+                      </span>
+                    </div>
+
+                    <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                      {plan.targetDescription}
+                    </p>
+
+                    <ul className="mt-3.5 mb-5 flex-1 space-y-2 border-t border-slate-200/70 pt-3.5">
+                      {plan.features.map((feature) => (
+                        <li
+                          key={feature}
+                          className="flex items-start gap-2 text-xs leading-snug text-slate-700"
+                        >
+                          <Check
+                            className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                              isRecommended
+                                ? 'text-indigo-600'
+                                : 'text-emerald-600'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>{feature}</span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenProModal(plan.id)}
+                      className={`mt-auto inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 ${
+                        isRecommended
+                          ? 'bg-indigo-600 text-white shadow-xs hover:bg-indigo-700'
+                          : 'bg-slate-900 text-white hover:bg-slate-800'
+                      }`}
+                    >
+                      <Bell className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>이 플랜 오픈 알림 받기</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
       </aside>
 
       {/* 맞춤 제휴 배너 (PRO 카드 바로 아래, 다시 분석하기 버튼 위) */}

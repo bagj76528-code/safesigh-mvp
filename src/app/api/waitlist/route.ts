@@ -7,9 +7,17 @@ import {
 } from '@/types/contract';
 
 const ALLOWED_FEATURES = new Set([
+  '체크포인트 PDF 정리본',
+  '변경점 대조(Diff) 도구',
+  '협의 메시지 템플릿',
   'PDF 저장',
-  '수정 특약 생성',
   '다중 페이지 업로드',
+]);
+
+const ALLOWED_PLANS = new Set([
+  'single_3900 (단건 패스 3,900원)',
+  'pack3_6900 (시즌 3회권 6,900원)',
+  'pro_sub_9900 (PRO 구독 월 9,900원)',
 ]);
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -113,16 +121,24 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let contractCategory: ContractCategory = 'LABOR';
-  if (body.contractCategory !== undefined) {
-    if (!isContractCategory(body.contractCategory)) {
+  const rawContractType = body.contract_type ?? body.contractCategory;
+  let contractType: ContractCategory | 'UNKNOWN' = 'UNKNOWN';
+  if (rawContractType !== undefined) {
+    if (isContractCategory(rawContractType)) {
+      contractType = rawContractType;
+    } else if (rawContractType !== 'UNKNOWN') {
       return NextResponse.json(
         { error: '지원하지 않는 계약 유형입니다.' },
         { status: 400 },
       );
     }
-    contractCategory = body.contractCategory;
   }
+
+  const rawSelectedPlan =
+    typeof body.selected_plan === 'string' ? body.selected_plan.trim() : '';
+  const selectedPlan = ALLOWED_PLANS.has(rawSelectedPlan)
+    ? rawSelectedPlan
+    : 'pack3_6900 (시즌 3회권 6,900원)';
 
   const rawFeatures = Array.isArray(body.selectedFeatures)
     ? body.selectedFeatures
@@ -143,8 +159,9 @@ export async function POST(request: NextRequest) {
     '[WAITLIST_SIGNUP]',
     JSON.stringify({
       email,
+      selected_plan: selectedPlan,
+      contract_type: contractType,
       selectedFeatures,
-      contractCategory,
       submittedAt,
     }),
   );
@@ -161,9 +178,10 @@ export async function POST(request: NextRequest) {
         },
         body: JSON.stringify({
           email,
+          selected_plan: selectedPlan,
+          contract_type: contractType,
           selectedFeatures,
-          contractCategory,
-          source: 'SafeSign PRO Waitlist',
+          source: 'SafeSign Tiered Pricing Waitlist',
           submittedAt,
         }),
         signal: AbortSignal.timeout(5000),
