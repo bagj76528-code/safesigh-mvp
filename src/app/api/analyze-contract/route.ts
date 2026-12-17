@@ -11,16 +11,21 @@ import {
 } from '@/lib/gemini-config';
 import {
   isAnalysisStatus,
+  isAppliedJurisdictionCode,
   isContractCategory,
+  isJurisdictionOption,
   isRiskLevel,
   isSupportedFileMimeType,
+  isUiLang,
   type AnalyzedClause,
   type ApiErrorResponse,
   type ContractAnalysisResult,
   type ContractCategory,
+  type JurisdictionOption,
   type OverallStatus,
   type RiskCount,
   type SupportedFileMimeType,
+  type UiLang,
 } from '@/types/contract';
 
 export const maxDuration = 60;
@@ -145,25 +150,54 @@ function computeOverallStatus(riskCount: RiskCount): OverallStatus {
   return 'SAFE';
 }
 
-function normalizeModelOutput(raw: unknown): ContractAnalysisResult | null {
+function normalizeModelOutput(
+  raw: unknown,
+  uiLang: UiLang,
+): ContractAnalysisResult | null {
   if (!isRecord(raw)) return null;
 
   const status = isAnalysisStatus(raw.status) ? raw.status : null;
   if (!status) return null;
 
-  const summary =
-    typeof raw.summary === 'string' && raw.summary.trim().length > 0
-      ? raw.summary.trim()
+  const appliedJurisdiction = isAppliedJurisdictionCode(raw.appliedJurisdiction)
+    ? raw.appliedJurisdiction
+    : undefined;
+  const appliedJurisdictionLabel =
+    typeof raw.appliedJurisdictionLabel === 'string' &&
+    raw.appliedJurisdictionLabel.trim().length > 0
+      ? raw.appliedJurisdictionLabel.trim()
+      : undefined;
+  const documentLanguage =
+    typeof raw.documentLanguage === 'string' &&
+    raw.documentLanguage.trim().length > 0
+      ? raw.documentLanguage.trim().toLowerCase()
+      : undefined;
+
+  const fallbackSummary =
+    uiLang === 'en'
+      ? status === 'UNREADABLE'
+        ? 'We could not read the text clearly. Please retake a sharper photo or paste the text directly.'
+        : status === 'NOT_A_CONTRACT'
+          ? 'This does not appear to be a contract or terms of service. Please check the document and try again.'
+          : 'Key clauses in the contract have been reviewed.'
       : status === 'UNREADABLE'
         ? '글자를 읽기 어려웠어요. 더 선명하게 다시 촬영하거나 텍스트로 붙여넣어 주세요.'
         : status === 'NOT_A_CONTRACT'
           ? '계약서나 약관으로 보이지 않아요. 계약서 내용을 다시 확인해 주세요.'
           : '계약서 주요 조항을 검토했습니다.';
 
+  const summary =
+    typeof raw.summary === 'string' && raw.summary.trim().length > 0
+      ? raw.summary.trim()
+      : fallbackSummary;
+
   if (status !== 'OK') {
     return {
       status,
       overallStatus: 'WARNING',
+      appliedJurisdiction,
+      appliedJurisdictionLabel,
+      documentLanguage,
       riskCount: { high: 0, medium: 0, low: 0 },
       summary,
       clauses: [],
@@ -197,15 +231,41 @@ function normalizeModelOutput(raw: unknown): ContractAnalysisResult | null {
       needsReview: item.needsReview === true,
     };
 
+    const translatedOriginal =
+      typeof item.translatedOriginalText === 'string'
+        ? item.translatedOriginalText.trim()
+        : '';
+    if (translatedOriginal && translatedOriginal !== originalText) {
+      clause.translatedOriginalText = translatedOriginal;
+    }
+
     // HIGH / MEDIUM 조항에만 수정 요청 메시지 포함 (LOW는 생략)
     if (item.riskLevel !== 'LOW') {
       const polite =
         typeof item.politeMessage === 'string' ? item.politeMessage.trim() : '';
       const firm =
         typeof item.firmMessage === 'string' ? item.firmMessage.trim() : '';
+      const politeTr =
+        typeof item.politeMessageTranslation === 'string'
+          ? item.politeMessageTranslation.trim()
+          : '';
+      const firmTr =
+        typeof item.firmMessageTranslation === 'string'
+          ? item.firmMessageTranslation.trim()
+          : '';
 
-      if (polite) clause.politeMessage = polite;
-      if (firm) clause.firmMessage = firm;
+      if (polite) {
+        clause.politeMessage = polite;
+        if (politeTr && politeTr !== polite) {
+          clause.politeMessageTranslation = politeTr;
+        }
+      }
+      if (firm) {
+        clause.firmMessage = firm;
+        if (firmTr && firmTr !== firm) {
+          clause.firmMessageTranslation = firmTr;
+        }
+      }
     }
 
     parsedClauses.push(clause);
@@ -251,6 +311,9 @@ function normalizeModelOutput(raw: unknown): ContractAnalysisResult | null {
   return {
     status: 'OK',
     overallStatus: computeOverallStatus(riskCount),
+    appliedJurisdiction,
+    appliedJurisdictionLabel,
+    documentLanguage,
     riskCount,
     summary,
     clauses: sortedClauses,
@@ -296,10 +359,30 @@ export async function POST(request: NextRequest) {
     return errorResponse('요청 본문이 올바르지 않습니다.', 400);
   }
 
+  const uiLang: UiLang = isUiLang(body.uiLang) ? body.uiLang : 'ko';
+
+  let jurisdiction: JurisdictionOption = 'AUTO';
+  if (body.jurisdiction !== undefined) {
+    if (!isJurisdictionOption(body.jurisdiction)) {
+      return errorResponse(
+        uiLang === 'en'
+          ? 'Unsupported legal framework option.'
+          : '지원하지 않는 법률 기준입니다.',
+        400,
+      );
+    }
+    jurisdiction = body.jurisdiction;
+  }
+
   let category: ContractCategory = 'LABOR';
   if (body.category !== undefined) {
     if (!isContractCategory(body.category)) {
-      return errorResponse('지원하지 않는 계약 유형입니다.', 400);
+      return errorResponse(
+        uiLang === 'en'
+          ? 'Unsupported contract category.'
+          : '지원하지 않는 계약 유형입니다.',
+        400,
+      );
     }
     category = body.category;
   }
@@ -401,7 +484,10 @@ export async function POST(request: NextRequest) {
   try {
     const ai = new GoogleGenAI({ apiKey });
     const candidateModels = getCandidateModels();
-    const systemInstruction = buildSystemInstruction(category);
+    const systemInstruction = buildSystemInstruction(category, {
+      uiLang,
+      jurisdiction,
+    });
 
     let responseText: string | undefined;
     let lastError: unknown;
@@ -458,11 +544,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = normalizeModelOutput(parsedJson);
+    const result = normalizeModelOutput(parsedJson, uiLang);
     if (!result) {
       console.error('[SafeSign] Gemini 응답 스키마 불일치');
       return errorResponse(
-        'AI 분석 결과 형식이 올바르지 않아요. 다시 시도해 주세요.',
+        uiLang === 'en'
+          ? 'The AI returned an unexpected response format. Please try again.'
+          : 'AI 분석 결과 형식이 올바르지 않아요. 다시 시도해 주세요.',
         502,
       );
     }
@@ -474,20 +562,26 @@ export async function POST(request: NextRequest) {
 
     if (upstreamStatus === 429) {
       return errorResponse(
-        '현재 AI 분석 요청이 몰려 있어요. 잠시 후 다시 시도해 주세요.',
+        uiLang === 'en'
+          ? 'AI analysis traffic is currently high. Please try again shortly.'
+          : '현재 AI 분석 요청이 몰려 있어요. 잠시 후 다시 시도해 주세요.',
         429,
       );
     }
 
     if (upstreamStatus === 503) {
       return errorResponse(
-        '현재 AI 서버가 일시적으로 혼잡해요. 잠시 후 다시 시도해 주세요.',
+        uiLang === 'en'
+          ? 'The AI service is temporarily busy. Please try again in a moment.'
+          : '현재 AI 서버가 일시적으로 혼잡해요. 잠시 후 다시 시도해 주세요.',
         502,
       );
     }
 
     return errorResponse(
-      'AI 계약서 분석 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.',
+      uiLang === 'en'
+        ? 'An error occurred while analyzing your contract. Please try again shortly.'
+        : 'AI 계약서 분석 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.',
       502,
     );
   }

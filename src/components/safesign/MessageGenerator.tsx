@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { Check, Copy, MessageCircle } from 'lucide-react';
+import { Check, Copy, Languages, MessageCircle } from 'lucide-react';
+import type { UiLang } from '@/types/contract';
+import { I18N } from '@/lib/i18n';
 
 type ToneKey = 'polite' | 'firm';
 
@@ -10,11 +12,15 @@ interface ToneOption {
   label: string;
   hint: string;
   content: string;
+  translation?: string;
 }
 
 export interface MessageGeneratorProps {
+  uiLang: UiLang;
   politeMessage?: string;
+  politeMessageTranslation?: string;
   firmMessage?: string;
+  firmMessageTranslation?: string;
   onNotify: (message: string, variant?: 'success' | 'error') => void;
 }
 
@@ -58,32 +64,40 @@ async function copyTextWithFallback(text: string): Promise<boolean> {
 }
 
 export function MessageGenerator({
+  uiLang,
   politeMessage,
+  politeMessageTranslation,
   firmMessage,
+  firmMessageTranslation,
   onNotify,
 }: MessageGeneratorProps) {
   const baseId = useId();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copy = I18N[uiLang].report.messageGen;
 
   const trimmedPolite = politeMessage?.trim() ?? '';
   const trimmedFirm = firmMessage?.trim() ?? '';
+  const trimmedPoliteTr = politeMessageTranslation?.trim() ?? '';
+  const trimmedFirmTr = firmMessageTranslation?.trim() ?? '';
 
   const tones: ToneOption[] = [];
   if (trimmedPolite) {
     tones.push({
       key: 'polite',
-      label: '정중한 톤',
-      hint: '관계를 유지하며 부드럽게 요청할 때',
+      label: copy.politeLabel,
+      hint: copy.politeHint,
       content: trimmedPolite,
+      translation: trimmedPoliteTr || undefined,
     });
   }
   if (trimmedFirm) {
     tones.push({
       key: 'firm',
-      label: '단호한 톤',
-      hint: '수정이 꼭 필요함을 분명히 전달할 때',
+      label: copy.firmLabel,
+      hint: copy.firmHint,
       content: trimmedFirm,
+      translation: trimmedFirmTr || undefined,
     });
   }
 
@@ -148,7 +162,7 @@ export function MessageGenerator({
 
     if (succeeded) {
       setCopied(true);
-      onNotify('클립보드에 복사되었습니다!', 'success');
+      onNotify(copy.copySuccessToast, 'success');
       if (resetTimerRef.current !== null) {
         clearTimeout(resetTimerRef.current);
       }
@@ -157,7 +171,7 @@ export function MessageGenerator({
         resetTimerRef.current = null;
       }, 2000);
     } else {
-      onNotify('직접 복사해 주세요.', 'error');
+      onNotify(copy.copyFailToast, 'error');
     }
   };
 
@@ -170,12 +184,12 @@ export function MessageGenerator({
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
           <MessageCircle className="h-4 w-4 text-indigo-600" aria-hidden="true" />
-          <span>바로 보낼 수 있는 수정 요청 메시지</span>
+          <span>{copy.heading}</span>
         </div>
 
         <div
           role="tablist"
-          aria-label="수정 요청 메시지 톤 선택"
+          aria-label={copy.tablistLabel}
           className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 sm:inline-grid sm:w-auto"
         >
           {tones.map((tone, index) => {
@@ -216,17 +230,33 @@ export function MessageGenerator({
       >
         <div className="mb-2 flex flex-col gap-0.5 px-0.5 text-[11px] font-medium text-slate-500 sm:flex-row sm:items-center sm:justify-between">
           <span className="font-semibold text-slate-600">
-            메신저 전송용 추천 멘트
+            {copy.bubbleHeader}
           </span>
           <span>{activeOption.hint}</span>
         </div>
 
-        {/* 말풍선 본문 */}
+        {/* 말풍선 본문 (계약서 원문 언어 — 바로 복사 가능) */}
         <div className="relative ml-auto rounded-2xl rounded-tr-sm border border-amber-200/70 bg-amber-50/90 px-4 py-3.5 shadow-xs">
           <p className="whitespace-pre-line text-sm leading-relaxed text-slate-800">
             {activeOption.content}
           </p>
         </div>
+
+        {/* 교차 언어 번역 1줄 (문서 언어 ≠ UI 언어일 때만 표시) */}
+        {activeOption.translation ? (
+          <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-slate-200/70 bg-white/80 px-3 py-2 text-xs leading-relaxed text-slate-600">
+            <Languages
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-500"
+              aria-hidden="true"
+            />
+            <p>
+              <span className="font-semibold text-slate-700">
+                {copy.translationLabel}:
+              </span>{' '}
+              {activeOption.translation}
+            </p>
+          </div>
+        ) : null}
 
         {/* 풀와이드 복사 버튼 */}
         <button
@@ -241,12 +271,12 @@ export function MessageGenerator({
           {copied ? (
             <>
               <Check className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-              <span>복사됨!</span>
+              <span>{copy.copiedBtn}</span>
             </>
           ) : (
             <>
               <Copy className="h-4 w-4 text-slate-500" aria-hidden="true" />
-              <span>메시지 복사하기</span>
+              <span>{copy.copyBtn}</span>
             </>
           )}
         </button>

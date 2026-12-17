@@ -1,6 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -9,16 +15,22 @@ import {
   Loader2,
   Lock,
   MessageSquareHeart,
+  Scale,
   Search,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import {
+  JURISDICTION_OPTIONS,
   SAMPLE_ANALYSIS_RESULT,
+  SAMPLE_ANALYSIS_RESULT_EN,
   type AnalyzeRequest,
   type ContractAnalysisResult,
   type ContractCategory,
+  type JurisdictionOption,
+  type UiLang,
 } from '@/types/contract';
+import { I18N, UI_LANG_STORAGE_KEY } from '@/lib/i18n';
 import { resizeImageToBase64 } from '@/utils/imageResize';
 import SafeSignEmblem from '@/components/SafeSignEmblem';
 import { AffiliateBanner } from '@/components/AffiliateBanner';
@@ -40,17 +52,52 @@ import { Toast, type ToastState } from '@/components/safesign/Toast';
 type AnalysisPhase = 'idle' | 'loading' | 'success' | 'error';
 type IntroStage = 'visible' | 'leaving' | 'hidden';
 
-const NETWORK_ERROR_MESSAGE = '네트워크 연결을 확인하고 다시 시도해 주세요.';
 const CATEGORY_PANEL_ID = 'safesign-input-panel';
 const BETA_FEEDBACK_FORM_URL =
   'https://docs.google.com/forms/d/e/1FAIpQLSf6dJ4k-k0HmdD7fGdGfAWWzd-FC-sNRhGMToJs11VtnjrAjg/viewform';
-const LOADING_STEPS = [
-  '계약서 조항을 읽고 있습니다...',
-  '독소조항 여부를 대조 중입니다...',
-  '수정 요청 멘트를 작성 중입니다...',
-] as const;
+const UI_LANG_EVENT = 'safesign-ui-lang-change';
 
-function readFileAsBase64(file: File): Promise<string> {
+function subscribeUiLang(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === UI_LANG_STORAGE_KEY) {
+      callback();
+    }
+  };
+  window.addEventListener('storage', onStorage);
+  window.addEventListener(UI_LANG_EVENT, callback);
+  return () => {
+    window.removeEventListener('storage', onStorage);
+    window.removeEventListener(UI_LANG_EVENT, callback);
+  };
+}
+
+function getUiLangSnapshot(): UiLang {
+  try {
+    return window.localStorage.getItem(UI_LANG_STORAGE_KEY) === 'en'
+      ? 'en'
+      : 'ko';
+  } catch {
+    return 'ko';
+  }
+}
+
+function getServerUiLangSnapshot(): UiLang {
+  return 'ko';
+}
+
+function persistUiLang(nextLang: UiLang): void {
+  try {
+    window.localStorage.setItem(UI_LANG_STORAGE_KEY, nextLang);
+  } catch {
+    // private browsing 등으로 localStorage 접근 불가 시 무시
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(UI_LANG_EVENT));
+  }
+}
+
+function readFileAsBase64(file: File, uiLang: UiLang): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -58,13 +105,25 @@ function readFileAsBase64(file: File): Promise<string> {
       const commaIndex = result.indexOf(',');
       const base64 = commaIndex >= 0 ? result.slice(commaIndex + 1) : '';
       if (!base64) {
-        reject(new Error('PDF 파일을 읽는 데 실패했어요. 다시 시도해 주세요.'));
+        reject(
+          new Error(
+            uiLang === 'en'
+              ? 'Failed to read the PDF file. Please try again.'
+              : 'PDF 파일을 읽는 데 실패했어요. 다시 시도해 주세요.',
+          ),
+        );
         return;
       }
       resolve(base64);
     };
     reader.onerror = () => {
-      reject(new Error('PDF 파일을 읽는 중 오류가 발생했어요.'));
+      reject(
+        new Error(
+          uiLang === 'en'
+            ? 'An error occurred while reading the PDF file.'
+            : 'PDF 파일을 읽는 중 오류가 발생했어요.',
+        ),
+      );
     };
     reader.readAsDataURL(file);
   });
@@ -110,9 +169,71 @@ function isContractAnalysisResult(
   );
 }
 
+interface LangToggleProps {
+  uiLang: UiLang;
+  onChange: (lang: UiLang) => void;
+  variant?: 'light' | 'dark';
+}
+
+function LangToggle({ uiLang, onChange, variant = 'light' }: LangToggleProps) {
+  const isDark = variant === 'dark';
+  return (
+    <div
+      role="group"
+      aria-label="Language selection"
+      className={`inline-flex items-center rounded-full p-0.5 text-xs font-bold ${
+        isDark
+          ? 'border border-white/15 bg-white/10 text-slate-300'
+          : 'border border-slate-200/90 bg-slate-100 text-slate-500'
+      }`}
+    >
+      <button
+        type="button"
+        aria-pressed={uiLang === 'ko'}
+        onClick={() => onChange('ko')}
+        className={`min-h-[34px] min-w-[40px] rounded-full px-2.5 py-1 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+          uiLang === 'ko'
+            ? isDark
+              ? 'bg-white text-slate-950 shadow-xs'
+              : 'bg-slate-900 text-white shadow-xs'
+            : isDark
+              ? 'hover:text-white'
+              : 'hover:text-slate-900'
+        }`}
+      >
+        KR
+      </button>
+      <button
+        type="button"
+        aria-pressed={uiLang === 'en'}
+        onClick={() => onChange('en')}
+        className={`min-h-[34px] min-w-[40px] rounded-full px-2.5 py-1 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+          uiLang === 'en'
+            ? isDark
+              ? 'bg-white text-slate-950 shadow-xs'
+              : 'bg-slate-900 text-white shadow-xs'
+            : isDark
+              ? 'hover:text-white'
+              : 'hover:text-slate-900'
+        }`}
+      >
+        EN
+      </button>
+    </div>
+  );
+}
+
 export default function SafeSignPage() {
+  const uiLang = useSyncExternalStore(
+    subscribeUiLang,
+    getUiLangSnapshot,
+    getServerUiLangSnapshot,
+  );
+  const dict = I18N[uiLang];
+
   const [introStage, setIntroStage] = useState<IntroStage>('visible');
   const [category, setCategory] = useState<ContractCategory>('LABOR');
+  const [jurisdiction, setJurisdiction] = useState<JurisdictionOption>('AUTO');
   const [inputMode, setInputMode] = useState<InputMode>('text');
   const [contractText, setContractText] = useState('');
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -136,6 +257,31 @@ export default function SafeSignPage() {
   const [inputResetSeq, setInputResetSeq] = useState(0);
   const [scrollToResultSeq, setScrollToResultSeq] = useState(0);
 
+  const inputSectionRef = useRef<HTMLElement | null>(null);
+  const resultSectionRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
+  const inFlightRef = useRef(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const introTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastIdRef = useRef(0);
+
+  const handleLanguageChange = useCallback(
+    (nextLang: UiLang) => {
+      persistUiLang(nextLang);
+      // 샘플 결과를 보고 있는 중 언어를 전환하면 해당 언어 샘플로 즉시 동기화
+      if (isSample) {
+        setResult(
+          nextLang === 'en' ? SAMPLE_ANALYSIS_RESULT_EN : SAMPLE_ANALYSIS_RESULT,
+        );
+        if (nextLang === 'en') {
+          setCategory('FREELANCE');
+        }
+      }
+    },
+    [isSample],
+  );
+
   const openProModal = useCallback((planId: PricingPlanId) => {
     setProModal({ isOpen: true, planId });
   }, []);
@@ -152,32 +298,32 @@ export default function SafeSignPage() {
     setLegalModal((prev) => ({ ...prev, isOpen: false }));
   }, []);
 
-  const inputSectionRef = useRef<HTMLElement | null>(null);
-  const resultSectionRef = useRef<HTMLDivElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const previewUrlRef = useRef<string | null>(null);
-  const inFlightRef = useRef(false);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const introTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const toastIdRef = useRef(0);
-
-  const dismissIntro = useCallback((openSample = false) => {
-    setIntroStage('leaving');
-    if (introTimerRef.current !== null) {
-      clearTimeout(introTimerRef.current);
-    }
-    introTimerRef.current = setTimeout(() => {
-      setIntroStage('hidden');
-      introTimerRef.current = null;
-      if (openSample) {
-        setErrorMessage(null);
-        setResult(SAMPLE_ANALYSIS_RESULT);
-        setIsSample(true);
-        setPhase('success');
-        setScrollToResultSeq((prev) => prev + 1);
+  const dismissIntro = useCallback(
+    (openSample = false) => {
+      setIntroStage('leaving');
+      if (introTimerRef.current !== null) {
+        clearTimeout(introTimerRef.current);
       }
-    }, 380);
-  }, []);
+      introTimerRef.current = setTimeout(() => {
+        setIntroStage('hidden');
+        introTimerRef.current = null;
+        if (openSample) {
+          setErrorMessage(null);
+          if (uiLang === 'en') {
+            setCategory('FREELANCE');
+            setResult(SAMPLE_ANALYSIS_RESULT_EN);
+          } else {
+            setCategory('LABOR');
+            setResult(SAMPLE_ANALYSIS_RESULT);
+          }
+          setIsSample(true);
+          setPhase('success');
+          setScrollToResultSeq((prev) => prev + 1);
+        }
+      }, 380);
+    },
+    [uiLang],
+  );
 
   const handleImageSelect = useCallback((file: File) => {
     if (previewUrlRef.current) {
@@ -206,7 +352,6 @@ export default function SafeSignPage() {
     setImagePreviewUrl(null);
   }, []);
 
-  // 언마운트 시 이미지 미리보기 Object URL 정리
   useEffect(() => {
     return () => {
       if (previewUrlRef.current) {
@@ -221,7 +366,7 @@ export default function SafeSignPage() {
     if (phase !== 'loading') return;
 
     const interval = setInterval(() => {
-      setLoadingStepIndex((prev) => (prev + 1) % LOADING_STEPS.length);
+      setLoadingStepIndex((prev) => (prev + 1) % 3);
     }, 2000);
 
     return () => {
@@ -238,7 +383,6 @@ export default function SafeSignPage() {
     });
   }, [scrollToResultSeq, phase, result]);
 
-  // 토스트 및 인트로 전환 타이머 정리
   useEffect(() => {
     return () => {
       if (toastTimerRef.current !== null) {
@@ -277,7 +421,13 @@ export default function SafeSignPage() {
   const handleSampleExperience = () => {
     if (isLoading) return;
     setErrorMessage(null);
-    setResult(SAMPLE_ANALYSIS_RESULT);
+    if (uiLang === 'en') {
+      setCategory('FREELANCE');
+      setResult(SAMPLE_ANALYSIS_RESULT_EN);
+    } else {
+      setCategory('LABOR');
+      setResult(SAMPLE_ANALYSIS_RESULT);
+    }
     setIsSample(true);
     setPhase('success');
     setScrollToResultSeq((prev) => prev + 1);
@@ -293,14 +443,18 @@ export default function SafeSignPage() {
     setIsSample(false);
 
     try {
-      const payload: AnalyzeRequest = { category };
+      const payload: AnalyzeRequest = {
+        category,
+        uiLang,
+        jurisdiction,
+      };
 
       if (inputMode === 'image') {
         if (!imageFile) {
-          throw new Error('분석할 계약서 사진 또는 PDF 파일을 선택해 주세요.');
+          throw new Error(dict.inputCard.errors.missingFile);
         }
         if (isPdfFile(imageFile)) {
-          const pdfBase64 = await readFileAsBase64(imageFile);
+          const pdfBase64 = await readFileAsBase64(imageFile, uiLang);
           payload.imageBase64 = pdfBase64;
           payload.imageMimeType = 'application/pdf';
         } else {
@@ -320,7 +474,7 @@ export default function SafeSignPage() {
           body: JSON.stringify(payload),
         });
       } catch {
-        setErrorMessage(NETWORK_ERROR_MESSAGE);
+        setErrorMessage(dict.inputCard.errors.network);
         setPhase('error');
         return;
       }
@@ -329,20 +483,20 @@ export default function SafeSignPage() {
       try {
         parsedBody = await response.json();
       } catch {
-        setErrorMessage(NETWORK_ERROR_MESSAGE);
+        setErrorMessage(dict.inputCard.errors.network);
         setPhase('error');
         return;
       }
 
       if (!response.ok) {
         const apiError = extractApiError(parsedBody);
-        setErrorMessage(apiError ?? NETWORK_ERROR_MESSAGE);
+        setErrorMessage(apiError ?? dict.inputCard.errors.network);
         setPhase('error');
         return;
       }
 
       if (!isContractAnalysisResult(parsedBody)) {
-        setErrorMessage(NETWORK_ERROR_MESSAGE);
+        setErrorMessage(dict.inputCard.errors.network);
         setPhase('error');
         return;
       }
@@ -355,7 +509,7 @@ export default function SafeSignPage() {
       const message =
         err instanceof Error && err.message.trim().length > 0
           ? err.message
-          : NETWORK_ERROR_MESSAGE;
+          : dict.inputCard.errors.network;
       setErrorMessage(message);
       setPhase('error');
     } finally {
@@ -364,7 +518,7 @@ export default function SafeSignPage() {
     }
   };
 
-  // 다른 계약서 분석하기: 입력·파일·미리보기·동의·결과 모두 완전 초기화 후 최상단 이동
+  // 다른 계약서 분석하기: 입력·파일·미리보기·동의·법률기준·결과 모두 완전 초기화 후 최상단 이동
   const handleNewAnalysis = useCallback(() => {
     if (previewUrlRef.current) {
       URL.revokeObjectURL(previewUrlRef.current);
@@ -376,6 +530,7 @@ export default function SafeSignPage() {
     setContractText('');
     setImageFile(null);
     setImagePreviewUrl(null);
+    setJurisdiction('AUTO');
     setResult(null);
     setIsSample(false);
     setErrorMessage(null);
@@ -398,7 +553,8 @@ export default function SafeSignPage() {
   }, []);
 
   const currentLoadingMessage =
-    LOADING_STEPS[loadingStepIndex] ?? LOADING_STEPS[0];
+    dict.inputCard.loadingSteps[loadingStepIndex] ??
+    dict.inputCard.loadingSteps[0];
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50/70 font-sans text-slate-900">
@@ -407,41 +563,48 @@ export default function SafeSignPage() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="SafeSign 세이프사인 인트로"
+          aria-label={dict.intro.dialogLabel}
           className={`fixed inset-0 z-50 flex min-h-screen flex-col items-center justify-center overflow-y-auto bg-slate-950 px-6 py-10 text-center text-white transition-opacity duration-300 ${
             introStage === 'leaving'
               ? 'pointer-events-none opacity-0'
               : 'opacity-100'
           }`}
         >
-          {/* 배경 은은한 앰비언트 그라데이션 */}
+          {/* 인트로 우측 상단 한/영 전환 토글 */}
+          <div className="absolute top-5 right-5 z-20">
+            <LangToggle
+              uiLang={uiLang}
+              onChange={handleLanguageChange}
+              variant="dark"
+            />
+          </div>
+
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,rgba(99,102,241,0.22),rgba(15,23,42,0)_62%)]"
           />
 
           <div className="relative z-10 flex w-full max-w-md flex-col items-center">
-            {/* 정중앙 메인 문양: SafeSignEmblem (유리 프레임 없이 단독 크게 배치) */}
             <div className="mb-8 sm:mb-10">
               <SafeSignEmblem className="h-44 w-44 sm:h-52 sm:w-52" />
             </div>
 
             <span className="inline-flex items-center rounded-full border border-indigo-400/30 bg-indigo-500/10 px-3.5 py-1 text-[11px] font-semibold tracking-widest text-indigo-200">
-              AI CONTRACT SCANNER
+              {dict.intro.badge}
             </span>
 
             <h2 className="mt-4 flex items-baseline justify-center gap-2 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
               <span>SafeSign</span>
               <span className="text-xl font-bold text-slate-300 sm:text-2xl">
-                세이프사인
+                {dict.brandSub}
               </span>
             </h2>
 
             <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
-              서명 전 10초, 계약서 독소조항 AI 스캐너
+              {dict.intro.headline}
             </p>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-400 sm:text-sm">
-              사진 한 장이나 텍스트로 불리한 조항과 수정 요청 멘트까지 바로 확인하세요.
+              {dict.intro.subline}
             </p>
 
             <div className="mt-9 flex w-full max-w-xs flex-col gap-3">
@@ -450,7 +613,7 @@ export default function SafeSignPage() {
                 onClick={() => dismissIntro(false)}
                 className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white px-6 text-sm font-bold text-slate-950 shadow-lg shadow-indigo-950/40 transition-all hover:bg-slate-100 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 sm:text-[15px]"
               >
-                <span>계약서 스캔 시작하기</span>
+                <span>{dict.intro.startBtn}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
 
@@ -460,14 +623,14 @@ export default function SafeSignPage() {
                 className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-white/15 bg-white/5 px-5 py-2.5 text-xs font-semibold text-indigo-200 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 sm:text-sm"
               >
                 <Sparkles className="h-4 w-4 text-indigo-300" aria-hidden="true" />
-                <span>샘플 위험 계약서로 바로 체험하기</span>
+                <span>{dict.intro.sampleBtn}</span>
               </button>
             </div>
           </div>
         </div>
       ) : null}
 
-      {/* 상단 고정 글래스 헤더 */}
+      {/* 상단 고정 글래스 헤더 + KR | EN 토글 */}
       <header className="sticky top-0 z-20 border-b border-slate-100 bg-white/80 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
@@ -478,13 +641,17 @@ export default function SafeSignPage() {
               <h1 className="flex items-baseline gap-1.5 text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
                 <span>SafeSign</span>
                 <span className="text-sm font-bold text-slate-500 sm:text-base">
-                  세이프사인
+                  {dict.brandSub}
                 </span>
               </h1>
               <p className="truncate text-xs text-slate-500 sm:text-[13px]">
-                서명 전 10초, 계약서 독소조항 AI 스캐너
+                {dict.subtitle}
               </p>
             </div>
+          </div>
+
+          <div className="shrink-0">
+            <LangToggle uiLang={uiLang} onChange={handleLanguageChange} />
           </div>
         </div>
       </header>
@@ -494,17 +661,17 @@ export default function SafeSignPage() {
         {/* 입력 카드 */}
         <section
           ref={inputSectionRef}
-          aria-label="계약서 입력"
+          aria-label={dict.inputCard.sectionLabel}
           className="scroll-mt-24 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-7"
         >
-          {/* 상단 타이틀 + 인디고 샘플 체험 배지 버튼 */}
+          {/* 상단 타이틀 + 샘플 체험 버튼 */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
-                계약서를 올려주세요
+                {dict.inputCard.title}
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm">
-                유형을 고른 뒤 텍스트를 붙여넣거나 사진을 올리면 AI가 불리한 조항을 찾아드려요.
+                {dict.inputCard.subtitle}
               </p>
             </div>
 
@@ -515,13 +682,16 @@ export default function SafeSignPage() {
               className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-full border border-indigo-200/70 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:text-[13px]"
             >
               <Sparkles className="h-4 w-4 shrink-0 text-indigo-600" aria-hidden="true" />
-              <span className="whitespace-nowrap">샘플 위험 계약서로 체험하기</span>
+              <span className="whitespace-nowrap">
+                {dict.inputCard.sampleBtn}
+              </span>
             </button>
           </div>
 
           <div className="mt-6 space-y-5">
             <CategoryTabs
               selected={category}
+              uiLang={uiLang}
               onChange={setCategory}
               panelId={CATEGORY_PANEL_ID}
               disabled={isLoading}
@@ -534,13 +704,10 @@ export default function SafeSignPage() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-slate-900 sm:text-sm">
-                  개인정보를 가린 뒤 업로드해 주세요
+                  {dict.inputCard.maskingTitle}
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  이름, 주민등록번호, 연락처, 주소, 계좌번호 등 민감한 개인정보는
-                  모자이크하거나 지운 상태로 올려주세요. 입력하신 계약서는 자체
-                  서버에 저장되지 않으며, AI 분석을 위해 외부 API(Google Gemini)로
-                  전송된 후 즉시 파기됩니다.
+                  {dict.inputCard.maskingBody}
                 </p>
               </div>
             </div>
@@ -553,6 +720,7 @@ export default function SafeSignPage() {
               <InputPanel
                 key={inputResetSeq}
                 category={category}
+                uiLang={uiLang}
                 inputMode={inputMode}
                 onInputModeChange={setInputMode}
                 contractText={contractText}
@@ -564,6 +732,55 @@ export default function SafeSignPage() {
                 onImageRemove={handleImageRemove}
                 disabled={isLoading}
               />
+            </div>
+
+            {/* 적용 법률 기준(Jurisdiction) 선택기 */}
+            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                  <Scale className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                  <span>{dict.inputCard.jurisdictionLabel}</span>
+                </div>
+                <span className="text-[11px] text-slate-500">
+                  {dict.inputCard.jurisdictionHint}
+                </span>
+              </div>
+
+              <div
+                role="radiogroup"
+                aria-label={dict.inputCard.jurisdictionLabel}
+                className="mt-2.5 grid grid-cols-2 gap-1.5 sm:grid-cols-4"
+              >
+                {JURISDICTION_OPTIONS.map((option) => {
+                  const isSelected = jurisdiction === option;
+                  const optionCopy = dict.inputCard.jurisdictions[option];
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      title={optionCopy.label}
+                      disabled={isLoading}
+                      onClick={() => setJurisdiction(option)}
+                      className={`min-h-[42px] rounded-xl border px-2.5 py-2 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 ${
+                        isSelected
+                          ? 'border-indigo-500 bg-white text-indigo-700 shadow-2xs ring-1 ring-indigo-500/20'
+                          : 'border-slate-200/80 bg-white/70 text-slate-600 hover:border-slate-300 hover:bg-white hover:text-slate-900'
+                      }`}
+                    >
+                      <span className="whitespace-nowrap">
+                        {optionCopy.shortLabel}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {jurisdiction === 'AUTO' ? (
+                <p className="mt-2 text-[11px] text-slate-500">
+                  {dict.inputCard.jurisdictions.AUTO.label}
+                </p>
+              ) : null}
             </div>
 
             {/* 에러 안내 박스 */}
@@ -600,7 +817,7 @@ export default function SafeSignPage() {
                   aria-labelledby="safesign-consent-label"
                   disabled={isLoading}
                   onClick={() => setIsAgreed((prev) => !prev)}
-                  className="mt-0.5 flex h-11 w-11 -m-2.5 shrink-0 items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="mt-0.5 -m-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <span
                     className={`flex h-5 w-5 items-center justify-center rounded-md border transition-colors ${
@@ -623,24 +840,24 @@ export default function SafeSignPage() {
                     }}
                     className="cursor-pointer select-none"
                   >
-                    <strong className="font-bold text-indigo-700">[필수]</strong>{' '}
-                    계약서 내 개인정보(주민번호·연락처·계좌 등)를 직접 가렸으며, AI
-                    분석을 위한 해외 서버(Google LLC) 전송 및 AI 분석의 참고용
-                    한계(법률 자문 아님)를 확인하고 동의합니다.
+                    <strong className="font-bold text-indigo-700">
+                      {dict.inputCard.consentPrefix}
+                    </strong>{' '}
+                    {dict.inputCard.consentBody}
                   </span>{' '}
                   <button
                     type="button"
                     onClick={() => openLegalModal('privacy')}
                     className="inline font-semibold text-indigo-700 underline decoration-indigo-300 underline-offset-2 transition-colors hover:text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
                   >
-                    [상세 보기]
+                    {dict.inputCard.consentDetails}
                   </button>
                 </div>
               </div>
 
               {hasActiveInput && !isAgreed && !isLoading ? (
                 <p className="mt-2 pl-8 text-[11px] font-medium text-amber-800">
-                  위 필수 동의 항목을 체크하면 AI 분석을 시작할 수 있어요.
+                  {dict.inputCard.consentRequiredHint}
                 </p>
               ) : null}
             </div>
@@ -667,7 +884,7 @@ export default function SafeSignPage() {
                 ) : (
                   <>
                     <Search className="h-5 w-5 text-indigo-300" aria-hidden="true" />
-                    <span>AI 독소조항 정밀 분석하기</span>
+                    <span>{dict.inputCard.analyzeBtn}</span>
                   </>
                 )}
               </button>
@@ -677,7 +894,7 @@ export default function SafeSignPage() {
                   className="flex items-center justify-center gap-1.5 pt-0.5"
                   aria-hidden="true"
                 >
-                  {LOADING_STEPS.map((step, index) => (
+                  {dict.inputCard.loadingSteps.map((step, index) => (
                     <span
                       key={step}
                       className={`h-1.5 rounded-full transition-all duration-300 ${
@@ -703,11 +920,13 @@ export default function SafeSignPage() {
             <ResultReport
               result={result}
               category={category}
+              uiLang={uiLang}
               isSample={isSample}
               affiliateBanner={
                 <AffiliateBanner
                   category={category}
                   status={result.overallStatus}
+                  uiLang={uiLang}
                   onNotify={showToast}
                 />
               }
@@ -719,7 +938,7 @@ export default function SafeSignPage() {
 
             {/* 분석 결과 최하단 베타 피드백 배너 카드 */}
             <aside
-              aria-label="베타 사용 후기 설문"
+              aria-label={dict.feedback.sectionLabel}
               className="rounded-2xl border border-slate-200 bg-slate-50 p-5 sm:p-6"
             >
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -729,14 +948,13 @@ export default function SafeSignPage() {
                       className="h-3.5 w-3.5 text-indigo-500"
                       aria-hidden="true"
                     />
-                    <span>BETA FEEDBACK · 익명 1분 설문</span>
+                    <span>{dict.feedback.badge}</span>
                   </span>
                   <h3 className="mt-2.5 text-sm font-bold leading-snug tracking-tight text-slate-800 sm:text-[15px]">
-                    방금 본 분석 결과와 카톡 멘트, 실전에서 쓸 만했나요?
+                    {dict.feedback.title}
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed text-slate-500 sm:text-[13px]">
-                    헷갈렸던 점이나 개선 아이디어를 익명으로 남겨주시면 서비스
-                    개선에 바로 반영됩니다.
+                    {dict.feedback.description}
                   </p>
                 </div>
 
@@ -746,7 +964,7 @@ export default function SafeSignPage() {
                   rel="noopener noreferrer"
                   className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300/90 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:w-auto sm:text-[13px]"
                 >
-                  <span>1분 사용 후기 남기기</span>
+                  <span>{dict.feedback.ctaBtn}</span>
                   <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 </a>
               </div>
@@ -759,10 +977,7 @@ export default function SafeSignPage() {
       <footer className="mt-auto border-t border-slate-200 bg-white">
         <div className="mx-auto w-full max-w-3xl space-y-3 px-4 py-6 text-center sm:px-6">
           <p className="text-xs leading-relaxed text-slate-500">
-            세이프사인(SafeSign)은 계약서 검토를 돕는 AI 텍스트 분석 유틸리티이며,
-            법무법인 또는 법률·노무 자문 서비스가 아닙니다. 제공되는 분석 결과 및
-            수정 멘트 초안은 참고용으로만 활용해 주시기 바라며, 이를 근거로 한 계약
-            체결·분쟁 등에 대해 서비스 운영자는 법적 책임을 지지 않습니다.
+            {dict.footer.disclaimer}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-600">
             <button
@@ -770,7 +985,7 @@ export default function SafeSignPage() {
               onClick={() => openLegalModal('disclaimer')}
               className="inline-flex min-h-[44px] items-center px-2 underline decoration-slate-300 underline-offset-4 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
             >
-              면책 고지 및 이용 안내
+              {dict.footer.disclaimerLink}
             </button>
             <span aria-hidden="true" className="text-slate-300">
               ·
@@ -780,7 +995,7 @@ export default function SafeSignPage() {
               onClick={() => openLegalModal('privacy')}
               className="inline-flex min-h-[44px] items-center px-2 underline decoration-slate-300 underline-offset-4 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
             >
-              개인정보 처리 및 국외 이전 안내
+              {dict.footer.privacyLink}
             </button>
             <span aria-hidden="true" className="text-slate-300">
               ·
@@ -791,7 +1006,7 @@ export default function SafeSignPage() {
               rel="noopener noreferrer"
               className="inline-flex min-h-[44px] items-center gap-1 px-2 underline decoration-slate-300 underline-offset-4 transition-colors hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
             >
-              <span>베타 피드백 남기기</span>
+              <span>{dict.footer.feedbackLink}</span>
               <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
             </a>
           </div>
@@ -802,6 +1017,7 @@ export default function SafeSignPage() {
       <LegalModal
         isOpen={legalModal.isOpen}
         initialTab={legalModal.tab}
+        uiLang={uiLang}
         onClose={closeLegalModal}
       />
 
@@ -810,6 +1026,7 @@ export default function SafeSignPage() {
         isOpen={proModal.isOpen}
         initialPlanId={proModal.planId}
         contractCategory={category}
+        uiLang={uiLang}
         onClose={closeProModal}
       />
 

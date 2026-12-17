@@ -2,19 +2,19 @@
 
 import { useRef, type KeyboardEvent } from 'react';
 import { Briefcase, FileText, Home, Laptop, type LucideIcon } from 'lucide-react';
-import type { ContractCategory } from '@/types/contract';
+import type { ContractCategory, UiLang } from '@/types/contract';
+import { I18N } from '@/lib/i18n';
 
 interface CategoryItem {
   value: ContractCategory;
-  label: string;
   icon: LucideIcon;
 }
 
 const CATEGORY_ITEMS: readonly CategoryItem[] = [
-  { value: 'LABOR', label: '근로·알바', icon: Briefcase },
-  { value: 'LEASE', label: '원룸·전월세', icon: Home },
-  { value: 'FREELANCE', label: '프리랜서·용역', icon: Laptop },
-  { value: 'GENERAL', label: '일반약관', icon: FileText },
+  { value: 'LABOR', icon: Briefcase },
+  { value: 'LEASE', icon: Home },
+  { value: 'FREELANCE', icon: Laptop },
+  { value: 'GENERAL', icon: FileText },
 ];
 
 export function getCategoryTabId(category: ContractCategory): string {
@@ -23,6 +23,7 @@ export function getCategoryTabId(category: ContractCategory): string {
 
 export interface CategoryTabsProps {
   selected: ContractCategory;
+  uiLang: UiLang;
   onChange: (category: ContractCategory) => void;
   panelId: string;
   disabled?: boolean;
@@ -30,11 +31,13 @@ export interface CategoryTabsProps {
 
 export function CategoryTabs({
   selected,
+  uiLang,
   onChange,
   panelId,
   disabled = false,
 }: CategoryTabsProps) {
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const copy = I18N[uiLang].inputCard;
 
   const handleKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,
@@ -67,11 +70,11 @@ export function CategoryTabs({
   return (
     <div>
       <p className="mb-2.5 text-xs font-semibold tracking-tight text-slate-500">
-        어떤 계약서인가요?
+        {copy.categoryHeading}
       </p>
       <div
         role="tablist"
-        aria-label="계약 유형 선택"
+        aria-label={copy.categoryListLabel}
         className="grid grid-cols-2 gap-2 sm:grid-cols-4"
       >
         {CATEGORY_ITEMS.map((item, index) => {
@@ -105,7 +108,9 @@ export function CategoryTabs({
                 }`}
                 aria-hidden="true"
               />
-              <span className="whitespace-nowrap">{item.label}</span>
+              <span className="whitespace-nowrap">
+                {copy.categories[item.value]}
+              </span>
             </button>
           );
         })}

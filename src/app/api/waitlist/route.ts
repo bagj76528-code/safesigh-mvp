@@ -2,14 +2,19 @@ import { NextResponse, type NextRequest } from 'next/server';
 import {
   OVERALL_STATUSES,
   isContractCategory,
+  isUiLang,
   type ContractCategory,
   type OverallStatus,
+  type UiLang,
 } from '@/types/contract';
 
 const ALLOWED_FEATURES = new Set([
   '체크포인트 PDF 정리본',
   '변경점 대조(Diff) 도구',
   '협의 메시지 템플릿',
+  'Checkpoint PDF Summary',
+  'Contract Revision Diff Tool',
+  'Negotiation Message Templates',
   'PDF 저장',
   '다중 페이지 업로드',
 ]);
@@ -140,6 +145,8 @@ export async function POST(request: NextRequest) {
     ? rawSelectedPlan
     : 'pack3_6900 (시즌 3회권 6,900원)';
 
+  const uiLang: UiLang = isUiLang(body.ui_lang) ? body.ui_lang : 'ko';
+
   const rawFeatures = Array.isArray(body.selectedFeatures)
     ? body.selectedFeatures
     : [];
@@ -161,6 +168,7 @@ export async function POST(request: NextRequest) {
       email,
       selected_plan: selectedPlan,
       contract_type: contractType,
+      ui_lang: uiLang,
       selectedFeatures,
       submittedAt,
     }),
@@ -180,6 +188,7 @@ export async function POST(request: NextRequest) {
           email,
           selected_plan: selectedPlan,
           contract_type: contractType,
+          ui_lang: uiLang,
           selectedFeatures,
           source: 'SafeSign Tiered Pricing Waitlist',
           submittedAt,

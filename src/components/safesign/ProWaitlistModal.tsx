@@ -16,23 +16,18 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import type { ContractCategory } from '@/types/contract';
+import type { ContractCategory, UiLang } from '@/types/contract';
+import { I18N } from '@/lib/i18n';
 import {
-  PRICING_PLANS,
   getPricingPlanById,
   type PricingPlanId,
 } from './pricingPlans';
-
-const FEATURE_OPTIONS = [
-  '체크포인트 PDF 정리본',
-  '변경점 대조(Diff) 도구',
-  '협의 메시지 템플릿',
-] as const;
 
 export interface ProWaitlistModalProps {
   isOpen: boolean;
   initialPlanId: PricingPlanId;
   contractCategory: ContractCategory;
+  uiLang: UiLang;
   onClose: () => void;
 }
 
@@ -43,18 +38,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 interface ProWaitlistModalDialogProps {
   initialPlanId: PricingPlanId;
   contractCategory: ContractCategory;
+  uiLang: UiLang;
   onClose: () => void;
 }
 
 function ProWaitlistModalDialog({
   initialPlanId,
   contractCategory,
+  uiLang,
   onClose,
 }: ProWaitlistModalDialogProps) {
   const titleId = useId();
   const emailInputId = useId();
   const planRadioName = useId();
   const emailInputRef = useRef<HTMLInputElement | null>(null);
+
+  const copy = I18N[uiLang].waitlistModal;
+  const localizedPlans = I18N[uiLang].report.pricing.plans;
 
   const [selectedPlanId, setSelectedPlanId] =
     useState<PricingPlanId>(initialPlanId);
@@ -89,7 +89,10 @@ function ProWaitlistModalDialog({
     );
   };
 
-  const activePlan = getPricingPlanById(selectedPlanId);
+  const canonicalPlan = getPricingPlanById(selectedPlanId);
+  const activeLocalizedPlan =
+    localizedPlans.find((plan) => plan.id === selectedPlanId) ??
+    localizedPlans[1];
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -97,7 +100,7 @@ function ProWaitlistModalDialog({
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      setErrorMessage('이메일 주소를 입력해 주세요.');
+      setErrorMessage(copy.emailRequiredError);
       return;
     }
 
@@ -110,9 +113,10 @@ function ProWaitlistModalDialog({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: trimmedEmail,
-          selected_plan: activePlan.payloadValue,
+          selected_plan: canonicalPlan.payloadValue,
           contract_type: contractCategory,
           contractCategory,
+          ui_lang: uiLang,
           selectedFeatures,
         }),
       });
@@ -128,14 +132,14 @@ function ProWaitlistModalDialog({
         const apiError =
           isRecord(parsed) && typeof parsed.error === 'string'
             ? parsed.error
-            : '신청 처리 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.';
+            : copy.submitErrorFallback;
         setErrorMessage(apiError);
         return;
       }
 
       setIsSubmitted(true);
     } catch {
-      setErrorMessage('네트워크 연결을 확인하고 다시 시도해 주세요.');
+      setErrorMessage(copy.networkError);
     } finally {
       setIsSubmitting(false);
     }
@@ -162,7 +166,7 @@ function ProWaitlistModalDialog({
             if (!isSubmitting) onClose();
           }}
           disabled={isSubmitting}
-          aria-label="모달 닫기"
+          aria-label={copy.closeAria}
           className="absolute top-4 right-4 inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <X className="h-5 w-5" aria-hidden="true" />
@@ -177,50 +181,48 @@ function ProWaitlistModalDialog({
               id={titleId}
               className="mt-4 text-lg font-bold tracking-tight text-slate-900"
             >
-              오픈 알림 신청이 완료되었습니다!
+              {copy.doneTitle}
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              선택하신{' '}
-              <strong className="font-semibold text-indigo-700">
-                {activePlan.name} ({activePlan.price})
-              </strong>{' '}
-              플랜 정식 오픈 시 얼리버드 혜택을 가장 먼저 보내드릴게요.
+              {copy.doneBody(
+                activeLocalizedPlan.name,
+                activeLocalizedPlan.price,
+              )}
             </p>
             <button
               type="button"
               onClick={onClose}
               className="mt-6 inline-flex h-12 w-full items-center justify-center rounded-2xl bg-slate-900 px-5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
             >
-              확인
+              {copy.confirmBtn}
             </button>
           </div>
         ) : (
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
               <Sparkles className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
-              <span>얼리버드 오픈 알림 신청</span>
+              <span>{copy.badge}</span>
             </span>
 
             <h3
               id={titleId}
               className="mt-3 pr-8 text-lg font-bold tracking-tight text-slate-900 sm:text-xl"
             >
-              가장 필요한 플랜을 선택해 주세요
+              {copy.title}
             </h3>
 
             <p className="mt-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-600 ring-1 ring-slate-200/70 sm:text-[13px]">
-              현재 무료 MVP 기간입니다. 실제 결제 전 가장 필요한 플랜을 선택해
-              주시면 정식 오픈 시 얼리버드 혜택을 보내드립니다.
+              {copy.mvpNotice}
             </p>
 
             <form onSubmit={handleSubmit} className="mt-5 space-y-5">
               {/* 3개 플랜 선택 라디오 그룹 */}
               <fieldset>
                 <legend className="mb-2 text-xs font-semibold text-slate-700">
-                  희망 플랜 선택 <span className="text-rose-600">*</span>
+                  {copy.planLegend} <span className="text-rose-600">*</span>
                 </legend>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  {PRICING_PLANS.map((plan) => {
+                  {localizedPlans.map((plan) => {
                     const isChecked = selectedPlanId === plan.id;
                     return (
                       <label
@@ -262,7 +264,7 @@ function ProWaitlistModalDialog({
                   htmlFor={emailInputId}
                   className="mb-1.5 block text-xs font-semibold text-slate-700"
                 >
-                  이메일 주소 <span className="text-rose-600">*</span>
+                  {copy.emailLabel} <span className="text-rose-600">*</span>
                 </label>
                 <div className="relative">
                   <Mail
@@ -287,11 +289,13 @@ function ProWaitlistModalDialog({
               {/* 선택 설문 체크박스 */}
               <fieldset>
                 <legend className="mb-2 text-xs font-semibold text-slate-700">
-                  가장 기대되는 도구{' '}
-                  <span className="font-normal text-slate-400">(복수 선택 가능)</span>
+                  {copy.featuresLegend}{' '}
+                  <span className="font-normal text-slate-400">
+                    {copy.featuresOptional}
+                  </span>
                 </legend>
                 <div className="space-y-2">
-                  {FEATURE_OPTIONS.map((feature) => {
+                  {copy.featureOptions.map((feature) => {
                     const checked = selectedFeatures.includes(feature);
                     return (
                       <label
@@ -350,10 +354,10 @@ function ProWaitlistModalDialog({
                     <span className="inline-flex animate-spin" aria-hidden="true">
                       <Loader2 className="h-4 w-4" />
                     </span>
-                    <span>신청 중...</span>
+                    <span>{copy.submittingBtn}</span>
                   </>
                 ) : (
-                  <span>얼리버드 오픈 알림 신청하기</span>
+                  <span>{copy.submitBtn}</span>
                 )}
               </button>
             </form>
@@ -368,14 +372,16 @@ export function ProWaitlistModal({
   isOpen,
   initialPlanId,
   contractCategory,
+  uiLang,
   onClose,
 }: ProWaitlistModalProps) {
   if (!isOpen) return null;
   return (
     <ProWaitlistModalDialog
-      key={initialPlanId}
+      key={`${initialPlanId}-${uiLang}`}
       initialPlanId={initialPlanId}
       contractCategory={contractCategory}
+      uiLang={uiLang}
       onClose={onClose}
     />
   );

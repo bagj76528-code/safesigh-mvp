@@ -18,7 +18,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { ContractCategory } from '@/types/contract';
+import type { ContractCategory, UiLang } from '@/types/contract';
+import { I18N } from '@/lib/i18n';
 
 export type InputMode = 'text' | 'image';
 
@@ -42,21 +43,13 @@ export function isPdfFile(file: File): boolean {
   return file.type === 'application/pdf' || PDF_EXT_REGEX.test(file.name);
 }
 
-const TEXT_PLACEHOLDERS: Record<ContractCategory, string> = {
-  LABOR:
-    '예) 제4조(임금) 수습기간 3개월 동안은 급여의 70%만 지급한다.\n제9조(손해배상) 사전 통보 없이 퇴사 시 100만 원을 배상한다...\n\n근로계약서나 아르바이트 계약서 내용을 그대로 붙여넣어 주세요.',
-  LEASE:
-    '예) 특약사항: 임차인은 전입신고를 하지 않으며, 퇴실 시 청소비 30만 원을 공제한다...\n\n전월세 계약서 본문이나 특약사항을 그대로 붙여넣어 주세요.',
-  FREELANCE:
-    '예) 제6조(수정) 발주처가 만족할 때까지 무상으로 무제한 수정한다.\n제8조(지식재산권) 모든 결과물의 저작권은 잔금 지급 전이라도 발주처에 귀속된다...\n\n프리랜서·용역 계약서 내용을 그대로 붙여넣어 주세요.',
-  GENERAL:
-    '예) 회사는 사전 고지 없이 약관을 변경할 수 있으며, 결제 후 어떠한 경우에도 환불되지 않는다...\n\n검토하고 싶은 계약서나 이용약관 내용을 그대로 붙여넣어 주세요.',
-};
-
-const INPUT_TABS: readonly { mode: InputMode; label: string }[] = [
-  { mode: 'text', label: '텍스트 붙여넣기' },
-  { mode: 'image', label: '사진 · PDF 업로드' },
-];
+type FileErrorCode =
+  | 'hwp'
+  | 'word'
+  | 'heic'
+  | 'pdfTooLarge'
+  | 'unsupported'
+  | 'imageTooLarge';
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -65,14 +58,12 @@ function formatFileSize(bytes: number): string {
   return `${(kb / 1024).toFixed(2)} MB`;
 }
 
-function validateUploadFile(file: File): string | null {
+function validateUploadFile(file: File): FileErrorCode | null {
   const isHwp =
     HWP_EXT_REGEX.test(file.name) ||
     file.type.toLowerCase().includes('hwp');
 
-  if (isHwp) {
-    return "한글(.hwp) 파일은 직접 분석할 수 없습니다. 문서에서 'PDF로 저장' 후 업로드하거나 본문을 복사해 붙여넣어 주세요.";
-  }
+  if (isHwp) return 'hwp';
 
   const isWord =
     WORD_EXT_REGEX.test(file.name) ||
@@ -80,23 +71,17 @@ function validateUploadFile(file: File): string | null {
     file.type ===
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-  if (isWord) {
-    return "Word(.docx) 파일 업로드는 추후 지원 예정입니다. 지금은 'PDF로 저장' 후 업로드하거나 텍스트를 복사해 붙여넣어 주세요.";
-  }
+  if (isWord) return 'word';
 
   const isHeic =
     file.type === 'image/heic' ||
     file.type === 'image/heif' ||
     HEIC_EXT_REGEX.test(file.name);
 
-  if (isHeic) {
-    return 'HEIC 형식은 바로 분석할 수 없어요. JPG나 PNG로 바꿔서 올려 주세요.';
-  }
+  if (isHeic) return 'heic';
 
   if (isPdfFile(file)) {
-    if (file.size > MAX_PDF_SIZE_BYTES) {
-      return 'PDF 파일은 3MB 이하만 분석할 수 있습니다. 용량이 크다면 텍스트를 복사해 붙여넣어 주세요.';
-    }
+    if (file.size > MAX_PDF_SIZE_BYTES) return 'pdfTooLarge';
     return null;
   }
 
@@ -104,19 +89,16 @@ function validateUploadFile(file: File): string | null {
     ALLOWED_IMAGE_MIME_TYPES.has(file.type) ||
     (file.type === '' && ALLOWED_IMAGE_EXT_REGEX.test(file.name));
 
-  if (!isAllowedImage) {
-    return '이미지(JPG/PNG) 또는 PDF 파일만 업로드할 수 있습니다.';
-  }
+  if (!isAllowedImage) return 'unsupported';
 
-  if (file.size > MAX_IMAGE_SIZE_BYTES) {
-    return '이미지 파일 크기가 20MB를 초과했어요. 20MB 이하의 이미지를 올려 주세요.';
-  }
+  if (file.size > MAX_IMAGE_SIZE_BYTES) return 'imageTooLarge';
 
   return null;
 }
 
 export interface InputPanelProps {
   category: ContractCategory;
+  uiLang: UiLang;
   inputMode: InputMode;
   onInputModeChange: (mode: InputMode) => void;
   contractText: string;
@@ -131,6 +113,7 @@ export interface InputPanelProps {
 
 export function InputPanel({
   category,
+  uiLang,
   inputMode,
   onInputModeChange,
   contractText,
@@ -147,7 +130,13 @@ export function InputPanel({
   const fileInputRef = externalFileInputRef ?? internalFileInputRef;
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [isDragging, setIsDragging] = useState(false);
-  const [fileError, setFileError] = useState<string | null>(null);
+  const [fileErrorCode, setFileErrorCode] = useState<FileErrorCode | null>(null);
+
+  const copy = I18N[uiLang].inputCard;
+  const inputTabs: readonly { mode: InputMode; label: string }[] = [
+    { mode: 'text', label: copy.tabText },
+    { mode: 'image', label: copy.tabFile },
+  ];
 
   const textTabId = `${baseId}-tab-text`;
   const imageTabId = `${baseId}-tab-image`;
@@ -163,18 +152,18 @@ export function InputPanel({
 
     let nextIndex: number | null = null;
     if (event.key === 'ArrowRight') {
-      nextIndex = (currentIndex + 1) % INPUT_TABS.length;
+      nextIndex = (currentIndex + 1) % inputTabs.length;
     } else if (event.key === 'ArrowLeft') {
-      nextIndex = (currentIndex - 1 + INPUT_TABS.length) % INPUT_TABS.length;
+      nextIndex = (currentIndex - 1 + inputTabs.length) % inputTabs.length;
     } else if (event.key === 'Home') {
       nextIndex = 0;
     } else if (event.key === 'End') {
-      nextIndex = INPUT_TABS.length - 1;
+      nextIndex = inputTabs.length - 1;
     }
 
     if (nextIndex !== null) {
       event.preventDefault();
-      const target = INPUT_TABS[nextIndex];
+      const target = inputTabs[nextIndex];
       if (target) {
         onInputModeChange(target.mode);
         tabRefs.current[nextIndex]?.focus();
@@ -185,13 +174,13 @@ export function InputPanel({
   const processFile = (file: File | undefined) => {
     if (!file || disabled) return;
 
-    const validationError = validateUploadFile(file);
-    if (validationError) {
-      setFileError(validationError);
+    const validationCode = validateUploadFile(file);
+    if (validationCode) {
+      setFileErrorCode(validationCode);
       return;
     }
 
-    setFileError(null);
+    setFileErrorCode(null);
     onImageSelect(file);
   };
 
@@ -237,7 +226,7 @@ export function InputPanel({
   };
 
   const handleRemoveImage = () => {
-    setFileError(null);
+    setFileErrorCode(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -245,16 +234,18 @@ export function InputPanel({
   };
 
   const isNearLimit = contractText.length >= MAX_TEXT_LENGTH * 0.9;
+  const fileError = fileErrorCode ? copy.errors[fileErrorCode] : null;
+  const locale = uiLang === 'en' ? 'en-US' : 'ko-KR';
 
   return (
     <div className="space-y-4">
       {/* iOS 스타일 입력 방식 세그먼트 탭 */}
       <div
         role="tablist"
-        aria-label="입력 방식 선택"
+        aria-label={copy.inputModeListLabel}
         className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100/90 p-1"
       >
-        {INPUT_TABS.map((tab, index) => {
+        {inputTabs.map((tab, index) => {
           const isSelected = inputMode === tab.mode;
           const tabId = tab.mode === 'text' ? textTabId : imageTabId;
           const panelId = tab.mode === 'text' ? textPanelId : imagePanelId;
@@ -301,7 +292,7 @@ export function InputPanel({
         {inputMode === 'text' ? (
           <div className="space-y-2">
             <label htmlFor={textareaId} className="sr-only">
-              계약서 텍스트 입력
+              {copy.textareaLabel}
             </label>
             <textarea
               id={textareaId}
@@ -312,20 +303,19 @@ export function InputPanel({
               maxLength={MAX_TEXT_LENGTH}
               disabled={disabled}
               rows={8}
-              placeholder={TEXT_PLACEHOLDERS[category]}
+              placeholder={copy.placeholders[category]}
               className="w-full resize-y rounded-2xl border border-slate-200/90 bg-slate-50/40 px-4 py-3.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition-colors focus-visible:border-indigo-500 focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/20 disabled:cursor-not-allowed disabled:bg-slate-100/70 disabled:text-slate-500"
             />
             <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs">
-              <span className="text-slate-500">
-                계약서 전체 또는 걱정되는 조항만 붙여넣어도 돼요.
-              </span>
+              <span className="text-slate-500">{copy.textareaHint}</span>
               <span
                 className={`shrink-0 font-medium tabular-nums ${
                   isNearLimit ? 'text-amber-700' : 'text-slate-400'
                 }`}
               >
-                {contractText.length.toLocaleString('ko-KR')} /{' '}
-                {MAX_TEXT_LENGTH.toLocaleString('ko-KR')}자
+                {contractText.length.toLocaleString(locale)} /{' '}
+                {MAX_TEXT_LENGTH.toLocaleString(locale)}
+                {copy.charUnit}
               </span>
             </div>
           </div>
@@ -348,7 +338,7 @@ export function InputPanel({
               disabled={disabled}
               onChange={handleFileChange}
               className="sr-only"
-              aria-label="계약서 이미지 또는 PDF 파일 선택"
+              aria-label={copy.selectFileBtn}
             />
 
             {imageFile && isPdfFile(imageFile) ? (
@@ -367,14 +357,14 @@ export function InputPanel({
                       </p>
                     </div>
                     <p className="mt-1 text-xs text-slate-500">
-                      {formatFileSize(imageFile.size)} · 분석 준비 완료
+                      {formatFileSize(imageFile.size)} · {copy.pdfReady}
                     </p>
                   </div>
                   <button
                     type="button"
                     disabled={disabled}
                     onClick={handleRemoveImage}
-                    aria-label="선택한 PDF 파일 삭제"
+                    aria-label={copy.removePdfAria}
                     className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
@@ -388,7 +378,7 @@ export function InputPanel({
                     onClick={() => fileInputRef.current?.click()}
                     className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    다른 파일 선택
+                    {copy.changeFileBtn}
                   </button>
                 </div>
               </div>
@@ -410,7 +400,7 @@ export function InputPanel({
                       onClick={() => fileInputRef.current?.click()}
                       className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      파일 변경
+                      {copy.changeFileBtn}
                     </button>
                     <button
                       type="button"
@@ -419,7 +409,7 @@ export function InputPanel({
                       className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      <span>삭제</span>
+                      <span>{copy.removeBtn}</span>
                     </button>
                   </div>
                 </div>
@@ -428,7 +418,7 @@ export function InputPanel({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={imagePreviewUrl}
-                    alt="업로드한 계약서 미리보기"
+                    alt={copy.previewAlt}
                     className="max-h-72 w-auto rounded-xl border border-slate-200/80 object-contain shadow-sm"
                   />
                 </div>
@@ -449,10 +439,10 @@ export function InputPanel({
                   <Upload className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <p className="text-sm font-semibold leading-snug text-slate-900">
-                  계약서 사진(JPG/PNG) 또는 PDF 파일 업로드
+                  {copy.dropzoneMain}
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                  PDF 최대 3MB · 서명 전 초안 권장
+                  {copy.dropzoneSub}
                 </p>
 
                 <button
@@ -462,11 +452,11 @@ export function InputPanel({
                   className="mt-4 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <FileUp className="h-4 w-4 text-slate-500" aria-hidden="true" />
-                  <span>사진 · PDF 선택하기</span>
+                  <span>{copy.selectFileBtn}</span>
                 </button>
 
                 <p className="mt-4 inline-flex max-w-full flex-wrap items-center justify-center rounded-full bg-slate-100/90 px-3 py-1 text-[11px] font-medium leading-relaxed text-slate-500">
-                  한글(.hwp) 파일은 &apos;PDF로 저장&apos; 후 업로드해 주세요 · Word(.docx) 지원 예정
+                  {copy.dropzoneChip}
                 </p>
               </div>
             )}
@@ -489,10 +479,7 @@ export function InputPanel({
       {/* 개인정보 및 전송 안내문 */}
       <div className="flex items-start gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-500 ring-1 ring-slate-200/60">
         <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-        <p>
-          사진과 텍스트는 분석을 위해 AI 모델로 전송되며 서비스 서버에는 저장되지 않습니다.
-          주민등록번호·계좌번호 등은 가려서 올려 주세요.
-        </p>
+        <p>{copy.privacyFoot}</p>
       </div>
     </div>
   );
