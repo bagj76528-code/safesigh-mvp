@@ -53,8 +53,10 @@ type AnalysisPhase = 'idle' | 'loading' | 'success' | 'error';
 type IntroStage = 'visible' | 'leaving' | 'hidden';
 
 const CATEGORY_PANEL_ID = 'safesign-input-panel';
-const BETA_FEEDBACK_FORM_URL =
-  'https://docs.google.com/forms/d/e/1FAIpQLSf6dJ4k-k0HmdD7fGdGfAWWzd-FC-sNRhGMToJs11VtnjrAjg/viewform';
+const BETA_FEEDBACK_FORM_URLS: Record<UiLang, string> = {
+  ko: 'https://docs.google.com/forms/d/e/1FAIpQLSf6dJ4k-k0HmdD7fGdGfAWWzd-FC-sNRhGMToJs11VtnjrAjg/viewform',
+  en: 'https://docs.google.com/forms/d/e/1FAIpQLSekj3-CvscSva1kNAbnSYUaI66U4fIw0FyCtKOD1kiI6lEZ4w/viewform',
+};
 const UI_LANG_EVENT = 'safesign-ui-lang-change';
 
 function subscribeUiLang(callback: () => void): () => void {
@@ -230,6 +232,7 @@ export default function SafeSignPage() {
     getServerUiLangSnapshot,
   );
   const dict = I18N[uiLang];
+  const feedbackFormUrl = BETA_FEEDBACK_FORM_URLS[uiLang];
 
   const [introStage, setIntroStage] = useState<IntroStage>('visible');
   const [category, setCategory] = useState<ContractCategory>('LABOR');
@@ -959,7 +962,7 @@ export default function SafeSignPage() {
                 </div>
 
                 <a
-                  href={BETA_FEEDBACK_FORM_URL}
+                  href={feedbackFormUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300/90 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:w-auto sm:text-[13px]"
@@ -1001,7 +1004,7 @@ export default function SafeSignPage() {
               ·
             </span>
             <a
-              href={BETA_FEEDBACK_FORM_URL}
+              href={feedbackFormUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-[44px] items-center gap-1 px-2 underline decoration-slate-300 underline-offset-4 transition-colors hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"

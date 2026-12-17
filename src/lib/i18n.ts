@@ -816,10 +816,11 @@ export const I18N: Record<UiLang, UiDictionary> = {
     feedback: {
       sectionLabel: 'Beta Feedback Survey',
       badge: 'BETA FEEDBACK · Anonymous 1-Min Survey',
-      title: 'Were these risk flags and message drafts useful in practice?',
+      title:
+        'Were these risk flags and negotiation messages helpful for your contract?',
       description:
-        'Share anything confusing or ideas to improve—your anonymous feedback goes directly into our next release.',
-      ctaBtn: 'Leave 1-Min Feedback',
+        'Share anonymous feedback on US/UK/KR legal accuracy, translations, or UX to help us improve SafeSign.',
+      ctaBtn: 'Take 1-Min Feedback Survey',
     },
     footer: {
       disclaimer:
