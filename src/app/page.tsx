@@ -5,8 +5,10 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
+  ExternalLink,
   Loader2,
   Lock,
+  MessageSquareHeart,
   Search,
   ShieldCheck,
   Sparkles,
@@ -40,6 +42,8 @@ type IntroStage = 'visible' | 'leaving' | 'hidden';
 
 const NETWORK_ERROR_MESSAGE = '네트워크 연결을 확인하고 다시 시도해 주세요.';
 const CATEGORY_PANEL_ID = 'safesign-input-panel';
+const BETA_FEEDBACK_FORM_URL =
+  'https://docs.google.com/forms/d/e/1FAIpQLSf6dJ4k-k0HmdD7fGdGfAWWzd-FC-sNRhGMToJs11VtnjrAjg/viewform';
 const LOADING_STEPS = [
   '계약서 조항을 읽고 있습니다...',
   '독소조항 여부를 대조 중입니다...',
@@ -695,7 +699,7 @@ export default function SafeSignPage() {
 
         {/* 결과 리포트 섹션 */}
         {phase === 'success' && result ? (
-          <div ref={resultSectionRef} className="scroll-mt-24">
+          <div ref={resultSectionRef} className="scroll-mt-24 space-y-5">
             <ResultReport
               result={result}
               category={category}
@@ -712,6 +716,41 @@ export default function SafeSignPage() {
               onNewAnalysis={handleNewAnalysis}
               onEditAndReanalyze={handleEditAndReanalyze}
             />
+
+            {/* 분석 결과 최하단 베타 피드백 배너 카드 */}
+            <aside
+              aria-label="베타 사용 후기 설문"
+              className="rounded-2xl border border-slate-200 bg-slate-50 p-5 sm:p-6"
+            >
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-slate-500">
+                    <MessageSquareHeart
+                      className="h-3.5 w-3.5 text-indigo-500"
+                      aria-hidden="true"
+                    />
+                    <span>BETA FEEDBACK · 익명 1분 설문</span>
+                  </span>
+                  <h3 className="mt-2.5 text-sm font-bold leading-snug tracking-tight text-slate-800 sm:text-[15px]">
+                    방금 본 분석 결과와 카톡 멘트, 실전에서 쓸 만했나요?
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-500 sm:text-[13px]">
+                    헷갈렸던 점이나 개선 아이디어를 익명으로 남겨주시면 서비스
+                    개선에 바로 반영됩니다.
+                  </p>
+                </div>
+
+                <a
+                  href={BETA_FEEDBACK_FORM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300/90 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:w-auto sm:text-[13px]"
+                >
+                  <span>1분 사용 후기 남기기</span>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                </a>
+              </div>
+            </aside>
           </div>
         ) : null}
       </main>
@@ -743,6 +782,18 @@ export default function SafeSignPage() {
             >
               개인정보 처리 및 국외 이전 안내
             </button>
+            <span aria-hidden="true" className="text-slate-300">
+              ·
+            </span>
+            <a
+              href={BETA_FEEDBACK_FORM_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center gap-1 px-2 underline decoration-slate-300 underline-offset-4 transition-colors hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+            >
+              <span>베타 피드백 남기기</span>
+              <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
+            </a>
           </div>
         </div>
       </footer>
