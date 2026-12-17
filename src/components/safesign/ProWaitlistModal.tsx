@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { ContractCategory, UiLang } from '@/types/contract';
 import { I18N } from '@/lib/i18n';
+import { toAnalyticsPlanKey, trackEvent } from '@/lib/analytics';
 import {
   getPricingPlanById,
   type PricingPlanId,
@@ -138,6 +139,10 @@ function ProWaitlistModalDialog({
       }
 
       setIsSubmitted(true);
+      trackEvent('pricing_waitlist_submitted', {
+        plan: toAnalyticsPlanKey(selectedPlanId),
+        uiLang,
+      });
     } catch {
       setErrorMessage(copy.networkError);
     } finally {

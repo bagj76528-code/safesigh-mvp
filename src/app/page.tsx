@@ -31,6 +31,12 @@ import {
   type UiLang,
 } from '@/types/contract';
 import { I18N, UI_LANG_STORAGE_KEY } from '@/lib/i18n';
+import {
+  toAnalyticsPlanKey,
+  trackEvent,
+  type AnalyticsInputType,
+  type AnalyticsLimitScope,
+} from '@/lib/analytics';
 import { resizeImageToBase64 } from '@/utils/imageResize';
 import SafeSignEmblem from '@/components/SafeSignEmblem';
 import { AffiliateBanner } from '@/components/AffiliateBanner';
@@ -142,6 +148,27 @@ function extractApiError(data: unknown): string | null {
     return errorValue;
   }
   return null;
+}
+
+function extractRateLimitScope(data: unknown): AnalyticsLimitScope {
+  if (isRecord(data) && data.limitScope === 'daily') {
+    return 'daily';
+  }
+  return 'minute';
+}
+
+function getFriendlyRateLimitMessage(
+  scope: AnalyticsLimitScope,
+  uiLang: UiLang,
+): string {
+  if (scope === 'daily') {
+    return uiLang === 'en'
+      ? "You've reached today's free analysis limit (5/day). Please try again tomorrow."
+      : '오늘 무료 분석 한도(5회)를 모두 사용했습니다. 내일 다시 이용해 주세요.';
+  }
+  return uiLang === 'en'
+    ? 'Too many requests. Please wait a moment and try again.'
+    : '요청이 너무 빠릅니다. 잠시 후 다시 시도해 주세요.';
 }
 
 function isContractAnalysisResult(
@@ -285,9 +312,16 @@ export default function SafeSignPage() {
     [isSample],
   );
 
-  const openProModal = useCallback((planId: PricingPlanId) => {
-    setProModal({ isOpen: true, planId });
-  }, []);
+  const openProModal = useCallback(
+    (planId: PricingPlanId) => {
+      setProModal({ isOpen: true, planId });
+      trackEvent('pricing_modal_opened', {
+        plan: toAnalyticsPlanKey(planId),
+        uiLang,
+      });
+    },
+    [uiLang],
+  );
 
   const closeProModal = useCallback(() => {
     setProModal((prev) => ({ ...prev, isOpen: false }));
@@ -312,6 +346,11 @@ export default function SafeSignPage() {
         introTimerRef.current = null;
         if (openSample) {
           setErrorMessage(null);
+          trackEvent('analyze_started', {
+            uiLang,
+            jurisdiction,
+            inputType: 'sample',
+          });
           if (uiLang === 'en') {
             setCategory('FREELANCE');
             setResult(SAMPLE_ANALYSIS_RESULT_EN);
@@ -325,7 +364,7 @@ export default function SafeSignPage() {
         }
       }, 380);
     },
-    [uiLang],
+    [uiLang, jurisdiction],
   );
 
   const handleImageSelect = useCallback((file: File) => {
@@ -424,6 +463,11 @@ export default function SafeSignPage() {
   const handleSampleExperience = () => {
     if (isLoading) return;
     setErrorMessage(null);
+    trackEvent('analyze_started', {
+      uiLang,
+      jurisdiction,
+      inputType: 'sample',
+    });
     if (uiLang === 'en') {
       setCategory('FREELANCE');
       setResult(SAMPLE_ANALYSIS_RESULT_EN);
@@ -438,6 +482,19 @@ export default function SafeSignPage() {
 
   const handleAnalyze = async () => {
     if (!canAnalyze || inFlightRef.current) return;
+
+    const inputType: AnalyticsInputType =
+      inputMode === 'text'
+        ? 'text'
+        : imageFile && isPdfFile(imageFile)
+          ? 'pdf'
+          : 'image';
+
+    trackEvent('analyze_started', {
+      uiLang,
+      jurisdiction,
+      inputType,
+    });
 
     inFlightRef.current = true;
     setLoadingStepIndex(0);
@@ -492,6 +549,16 @@ export default function SafeSignPage() {
       }
 
       if (!response.ok) {
+        if (response.status === 429) {
+          const limitScope = extractRateLimitScope(parsedBody);
+          trackEvent('analyze_rate_limited', { uiLang, limitScope });
+          const apiError = extractApiError(parsedBody);
+          setErrorMessage(
+            apiError ?? getFriendlyRateLimitMessage(limitScope, uiLang),
+          );
+          setPhase('error');
+          return;
+        }
         const apiError = extractApiError(parsedBody);
         setErrorMessage(apiError ?? dict.inputCard.errors.network);
         setPhase('error');
@@ -503,6 +570,13 @@ export default function SafeSignPage() {
         setPhase('error');
         return;
       }
+
+      trackEvent('analyze_completed', {
+        uiLang,
+        detectedFramework: parsedBody.appliedJurisdiction ?? 'UNKNOWN',
+        dangerCount: parsedBody.riskCount.high,
+        warningCount: parsedBody.riskCount.medium,
+      });
 
       setResult(parsedBody);
       setIsSample(false);
@@ -965,6 +1039,12 @@ export default function SafeSignPage() {
                   href={feedbackFormUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() =>
+                    trackEvent('feedback_form_clicked', {
+                      location: 'result_banner',
+                      uiLang,
+                    })
+                  }
                   className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300/90 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:w-auto sm:text-[13px]"
                 >
                   <span>{dict.feedback.ctaBtn}</span>
@@ -1007,6 +1087,12 @@ export default function SafeSignPage() {
               href={feedbackFormUrl}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() =>
+                trackEvent('feedback_form_clicked', {
+                  location: 'footer',
+                  uiLang,
+                })
+              }
               className="inline-flex min-h-[44px] items-center gap-1 px-2 underline decoration-slate-300 underline-offset-4 transition-colors hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
             >
               <span>{dict.footer.feedbackLink}</span>

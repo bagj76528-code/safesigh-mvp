@@ -10,6 +10,11 @@ import {
   buildSystemInstruction,
 } from '@/lib/gemini-config';
 import {
+  analyzeRateLimiter,
+  extractClientIp,
+  type RateLimitScope,
+} from '@/lib/rateLimit';
+import {
   isAnalysisStatus,
   isAppliedJurisdictionCode,
   isContractCategory,
@@ -62,64 +67,29 @@ const MAX_PDF_BYTES = 3 * 1024 * 1024; // PDF 원본 3MB 제한 (base64 인코�
 const TARGET_MAX_CLAUSES = 5;
 const HARD_MAX_DANGER_CLAUSES = 20;
 
-// 간단한 인메모리 IP 레이트 리밋 (분당 5회)
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX_REQUESTS = 5;
-const RATE_LIMIT_MAX_KEYS = 2_000;
-
-const ipRequestTimestamps = new Map<string, number[]>();
-
 const DATA_URL_PREFIX_REGEX =
   /^data:((?:image\/[a-zA-Z0-9.+-]+)|application\/pdf);base64,/i;
 
-function getClientIp(request: NextRequest): string {
-  const forwardedFor = request.headers.get('x-forwarded-for');
-  if (forwardedFor) {
-    const firstIp = forwardedFor.split(',')[0]?.trim();
-    if (firstIp) return firstIp;
-  }
-
-  const realIp = request.headers.get('x-real-ip')?.trim();
-  if (realIp) return realIp;
-
-  return 'unknown';
+interface RateLimitedErrorResponse extends ApiErrorResponse {
+  errorCode: 'RATE_LIMITED';
+  limitScope: RateLimitScope;
+  retryAfterSec: number;
 }
 
-function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec: number } {
-  const now = Date.now();
-  const windowStart = now - RATE_LIMIT_WINDOW_MS;
-
-  // Map 비대화 방지용 주기적 정리
-  if (ipRequestTimestamps.size > RATE_LIMIT_MAX_KEYS) {
-    for (const [key, timestamps] of ipRequestTimestamps.entries()) {
-      const active = timestamps.filter((ts) => ts > windowStart);
-      if (active.length === 0) {
-        ipRequestTimestamps.delete(key);
-      } else {
-        ipRequestTimestamps.set(key, active);
-      }
-    }
+function buildRateLimitMessage(
+  scope: RateLimitScope,
+  uiLang: UiLang,
+  dailyLimit: number,
+): string {
+  if (scope === 'daily') {
+    return uiLang === 'en'
+      ? `You've reached today's free analysis limit (${dailyLimit}/day). Please try again tomorrow.`
+      : `오늘 무료 분석 한도(${dailyLimit}회)를 모두 사용했습니다. 내일 다시 이용해 주세요.`;
   }
 
-  const existing = ipRequestTimestamps.get(ip) ?? [];
-  const recent = existing.filter((ts) => ts > windowStart);
-
-  if (recent.length >= RATE_LIMIT_MAX_REQUESTS) {
-    const oldestInWindow = recent[0] ?? now;
-    const retryAfterMs = Math.max(
-      1000,
-      oldestInWindow + RATE_LIMIT_WINDOW_MS - now,
-    );
-    ipRequestTimestamps.set(ip, recent);
-    return {
-      allowed: false,
-      retryAfterSec: Math.ceil(retryAfterMs / 1000),
-    };
-  }
-
-  recent.push(now);
-  ipRequestTimestamps.set(ip, recent);
-  return { allowed: true, retryAfterSec: 0 };
+  return uiLang === 'en'
+    ? 'Too many requests. Please wait a moment and try again.'
+    : '요청이 너무 빠릅니다. 잠시 후 다시 시도해 주세요.';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -328,26 +298,6 @@ function extractHttpStatus(error: unknown): number | null {
 }
 
 export async function POST(request: NextRequest) {
-  const clientIp = getClientIp(request);
-  const rateLimit = checkRateLimit(clientIp);
-
-  if (!rateLimit.allowed) {
-    return errorResponse(
-      `요청이 너무 많아요. ${rateLimit.retryAfterSec}초 뒤에 다시 시도해 주세요.`,
-      429,
-      { 'Retry-After': String(rateLimit.retryAfterSec) },
-    );
-  }
-
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    console.error('[SafeSign] GEMINI_API_KEY 환경 변수가 설정되지 않았습니다.');
-    return errorResponse(
-      '서버 AI 설정이 완료되지 않았습니다. GEMINI_API_KEY를 확인해 주세요.',
-      500,
-    );
-  }
-
   let body: unknown;
   try {
     body = await request.json();
@@ -360,6 +310,36 @@ export async function POST(request: NextRequest) {
   }
 
   const uiLang: UiLang = isUiLang(body.uiLang) ? body.uiLang : 'ko';
+
+  // Gemini API 호출 전 IP 기반 분당(2회)·일일(기본 5회) 호출 제한 검사
+  const clientIp = extractClientIp(request.headers);
+  const rateLimit = analyzeRateLimiter.check(clientIp);
+
+  if (!rateLimit.allowed) {
+    const limitScope: RateLimitScope = rateLimit.limitScope ?? 'minute';
+    const payload: RateLimitedErrorResponse = {
+      error: buildRateLimitMessage(limitScope, uiLang, rateLimit.dailyLimit),
+      errorCode: 'RATE_LIMITED',
+      limitScope,
+      retryAfterSec: rateLimit.retryAfterSec,
+    };
+
+    return NextResponse.json(payload, {
+      status: 429,
+      headers: { 'Retry-After': String(rateLimit.retryAfterSec) },
+    });
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    console.error('[SafeSign] GEMINI_API_KEY 환경 변수가 설정되지 않았습니다.');
+    return errorResponse(
+      uiLang === 'en'
+        ? 'Server AI configuration is incomplete. Please contact the administrator.'
+        : '서버 AI 설정이 완료되지 않았습니다. GEMINI_API_KEY를 확인해 주세요.',
+      500,
+    );
+  }
 
   let jurisdiction: JurisdictionOption = 'AUTO';
   if (body.jurisdiction !== undefined) {
