@@ -288,7 +288,7 @@ export const I18N: Record<UiLang, UiDictionary> = {
     report: {
       sectionLabel: '계약서 분석 리포트',
       guideSectionLabel: '분석 안내',
-      sampleBadge: '샘플 결과입니다',
+      sampleBadge: '🧪 샘플 체험 결과입니다',
       sampleSub: '실제 계약서를 입력하면 맞춤 분석을 받을 수 있어요',
       frameworkBadgePrefix: '적용 기준',
       overallHeading: '종합 진단 리포트',
@@ -674,7 +674,7 @@ export const I18N: Record<UiLang, UiDictionary> = {
     report: {
       sectionLabel: 'Contract Analysis Report',
       guideSectionLabel: 'Analysis Notice',
-      sampleBadge: 'Sample Result',
+      sampleBadge: '🧪 Sample Preview Result',
       sampleSub: 'Upload or paste your own contract for a custom scan',
       frameworkBadgePrefix: 'Framework',
       overallHeading: 'Summary Report',

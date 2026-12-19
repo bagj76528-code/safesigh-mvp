@@ -87,8 +87,7 @@ export function ResultReport({
     return (
       <section aria-label={copy.guideSectionLabel} className="space-y-4">
         {isSample ? (
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-xs font-bold text-indigo-700 shadow-2xs">
             <span>{copy.sampleBadge}</span>
           </div>
         ) : null}
@@ -152,18 +151,17 @@ export function ResultReport({
       {/* 상단 메타 배지 영역 (샘플 배지 + 적용 법률 기준 배지) */}
       {isSample || frameworkLabel ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
+          {isSample ? (
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/90 bg-indigo-50 px-3.5 py-1.5 text-xs font-bold text-indigo-700 shadow-2xs">
+              <span>{copy.sampleBadge}</span>
+            </div>
+          ) : null}
+
           {frameworkLabel ? (
             <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs">
               <Scale className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
               <span className="text-slate-400">{copy.frameworkBadgePrefix}:</span>
               <span className="text-slate-900">{frameworkLabel}</span>
-            </div>
-          ) : null}
-
-          {isSample ? (
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/70 bg-indigo-50/90 px-3 py-1.5 text-xs font-semibold text-indigo-700">
-              <Sparkles className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
-              <span>{copy.sampleBadge}</span>
             </div>
           ) : null}
         </div>

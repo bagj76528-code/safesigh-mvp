@@ -22,8 +22,6 @@ import {
 } from 'lucide-react';
 import {
   JURISDICTION_OPTIONS,
-  SAMPLE_ANALYSIS_RESULT,
-  SAMPLE_ANALYSIS_RESULT_EN,
   type AnalyzeRequest,
   type ContractAnalysisResult,
   type ContractCategory,
@@ -52,6 +50,13 @@ import {
 } from '@/components/safesign/InputPanel';
 import { ResultReport } from '@/components/safesign/ResultReport';
 import { ProWaitlistModal } from '@/components/safesign/ProWaitlistModal';
+import {
+  SamplePickerModal,
+  categoryToSampleKey,
+  findSampleByKey,
+  type SampleContractOption,
+  type SampleKey,
+} from '@/components/safesign/SamplePickerModal';
 import type { PricingPlanId } from '@/components/safesign/pricingPlans';
 import { Toast, type ToastState } from '@/components/safesign/Toast';
 
@@ -272,10 +277,16 @@ export default function SafeSignPage() {
   const [phase, setPhase] = useState<AnalysisPhase>('idle');
   const [loadingStepIndex, setLoadingStepIndex] = useState(0);
   const [result, setResult] = useState<ContractAnalysisResult | null>(null);
+  const [resultCategory, setResultCategory] = useState<ContractCategory>('LABOR');
   const [isSample, setIsSample] = useState(false);
+  const [isSampleLoading, setIsSampleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [isAgreed, setIsAgreed] = useState(false);
+  const [sampleModal, setSampleModal] = useState<{
+    isOpen: boolean;
+    sampleKey: SampleKey;
+  }>({ isOpen: false, sampleKey: 'labor' });
   const [proModal, setProModal] = useState<{
     isOpen: boolean;
     planId: PricingPlanId;
@@ -288,6 +299,7 @@ export default function SafeSignPage() {
   const [scrollToResultSeq, setScrollToResultSeq] = useState(0);
 
   const inputSectionRef = useRef<HTMLElement | null>(null);
+  const loadingSectionRef = useRef<HTMLDivElement | null>(null);
   const resultSectionRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewUrlRef = useRef<string | null>(null);
@@ -296,21 +308,9 @@ export default function SafeSignPage() {
   const introTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastIdRef = useRef(0);
 
-  const handleLanguageChange = useCallback(
-    (nextLang: UiLang) => {
-      persistUiLang(nextLang);
-      // 샘플 결과를 보고 있는 중 언어를 전환하면 해당 언어 샘플로 즉시 동기화
-      if (isSample) {
-        setResult(
-          nextLang === 'en' ? SAMPLE_ANALYSIS_RESULT_EN : SAMPLE_ANALYSIS_RESULT,
-        );
-        if (nextLang === 'en') {
-          setCategory('FREELANCE');
-        }
-      }
-    },
-    [isSample],
-  );
+  const handleLanguageChange = useCallback((nextLang: UiLang) => {
+    persistUiLang(nextLang);
+  }, []);
 
   const openProModal = useCallback(
     (planId: PricingPlanId) => {
@@ -335,37 +335,19 @@ export default function SafeSignPage() {
     setLegalModal((prev) => ({ ...prev, isOpen: false }));
   }, []);
 
-  const dismissIntro = useCallback(
-    (openSample = false) => {
-      setIntroStage('leaving');
-      if (introTimerRef.current !== null) {
-        clearTimeout(introTimerRef.current);
+  const dismissIntro = useCallback((openSamplePicker = false) => {
+    setIntroStage('leaving');
+    if (introTimerRef.current !== null) {
+      clearTimeout(introTimerRef.current);
+    }
+    introTimerRef.current = setTimeout(() => {
+      setIntroStage('hidden');
+      introTimerRef.current = null;
+      if (openSamplePicker) {
+        setSampleModal({ isOpen: true, sampleKey: 'labor' });
       }
-      introTimerRef.current = setTimeout(() => {
-        setIntroStage('hidden');
-        introTimerRef.current = null;
-        if (openSample) {
-          setErrorMessage(null);
-          trackEvent('analyze_started', {
-            uiLang,
-            jurisdiction,
-            inputType: 'sample',
-          });
-          if (uiLang === 'en') {
-            setCategory('FREELANCE');
-            setResult(SAMPLE_ANALYSIS_RESULT_EN);
-          } else {
-            setCategory('LABOR');
-            setResult(SAMPLE_ANALYSIS_RESULT);
-          }
-          setIsSample(true);
-          setPhase('success');
-          setScrollToResultSeq((prev) => prev + 1);
-        }
-      }, 380);
-    },
-    [uiLang, jurisdiction],
-  );
+    }, 380);
+  }, []);
 
   const handleImageSelect = useCallback((file: File) => {
     if (previewUrlRef.current) {
@@ -453,6 +435,22 @@ export default function SafeSignPage() {
     [],
   );
 
+  // URL 쿼리 파라미터(?sample=labor|lease|freelance|terms) 진입 시 샘플 전용 모달만 오픈 (자동 분석 금지)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const matchedSample = findSampleByKey(params.get('sample'));
+    if (!matchedSample) return;
+
+    const timer = setTimeout(() => {
+      setIntroStage('hidden');
+      setSampleModal({ isOpen: true, sampleKey: matchedSample.key });
+    }, 0);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, []);
+
   const isLoading = phase === 'loading';
   const hasActiveInput =
     inputMode === 'text'
@@ -462,29 +460,34 @@ export default function SafeSignPage() {
 
   const handleSampleExperience = () => {
     if (isLoading) return;
-    setErrorMessage(null);
-    trackEvent('analyze_started', {
-      uiLang,
-      jurisdiction,
-      inputType: 'sample',
+    setSampleModal({
+      isOpen: true,
+      sampleKey: categoryToSampleKey(category),
     });
-    if (uiLang === 'en') {
-      setCategory('FREELANCE');
-      setResult(SAMPLE_ANALYSIS_RESULT_EN);
-    } else {
-      setCategory('LABOR');
-      setResult(SAMPLE_ANALYSIS_RESULT);
-    }
-    setIsSample(true);
-    setPhase('success');
-    setScrollToResultSeq((prev) => prev + 1);
   };
 
-  const handleAnalyze = async () => {
-    if (!canAnalyze || inFlightRef.current) return;
+  interface HandleAnalyzeOptions {
+    isSample?: boolean;
+    category?: ContractCategory;
+  }
 
-    const inputType: AnalyticsInputType =
-      inputMode === 'text'
+  const handleAnalyze = async (
+    overrideText?: string,
+    options?: HandleAnalyzeOptions,
+  ) => {
+    const isSampleRun = options?.isSample === true;
+    if (inFlightRef.current) return;
+
+    if (isSampleRun) {
+      if (!overrideText || overrideText.trim().length === 0) return;
+    } else if (!canAnalyze) {
+      return;
+    }
+
+    const effectiveCategory = options?.category ?? category;
+    const inputType: AnalyticsInputType = isSampleRun
+      ? 'sample'
+      : inputMode === 'text'
         ? 'text'
         : imageFile && isPdfFile(imageFile)
           ? 'pdf'
@@ -500,16 +503,27 @@ export default function SafeSignPage() {
     setLoadingStepIndex(0);
     setPhase('loading');
     setErrorMessage(null);
-    setIsSample(false);
+    setIsSampleLoading(isSampleRun);
+
+    if (isSampleRun) {
+      setTimeout(() => {
+        loadingSectionRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }, 60);
+    }
 
     try {
       const payload: AnalyzeRequest = {
-        category,
+        category: effectiveCategory,
         uiLang,
         jurisdiction,
       };
 
-      if (inputMode === 'image') {
+      if (isSampleRun && overrideText) {
+        payload.contractText = overrideText.trim();
+      } else if (inputMode === 'image') {
         if (!imageFile) {
           throw new Error(dict.inputCard.errors.missingFile);
         }
@@ -579,7 +593,8 @@ export default function SafeSignPage() {
       });
 
       setResult(parsedBody);
-      setIsSample(false);
+      setResultCategory(effectiveCategory);
+      setIsSample(isSampleRun);
       setPhase('success');
       setScrollToResultSeq((prev) => prev + 1);
     } catch (err) {
@@ -591,8 +606,21 @@ export default function SafeSignPage() {
       setPhase('error');
     } finally {
       setLoadingStepIndex(0);
+      setIsSampleLoading(false);
       inFlightRef.current = false;
     }
+  };
+
+  // 샘플 전용 모달에서 [이 샘플로 분석하기] 클릭 시 메인 입력창을 건드리지 않고 독립 분석 시작
+  const handleAnalyzeSampleFromModal = (
+    sampleText: string,
+    sample: SampleContractOption,
+  ) => {
+    setSampleModal((prev) => ({ ...prev, isOpen: false }));
+    void handleAnalyze(sampleText, {
+      isSample: true,
+      category: sample.category,
+    });
   };
 
   // 다른 계약서 분석하기: 입력·파일·미리보기·동의·법률기준·결과 모두 완전 초기화 후 최상단 이동
@@ -945,7 +973,7 @@ export default function SafeSignPage() {
                 type="button"
                 disabled={!canAnalyze}
                 aria-busy={isLoading}
-                onClick={handleAnalyze}
+                onClick={() => void handleAnalyze()}
                 className="inline-flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-slate-900 px-5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-slate-800 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none sm:text-[15px]"
               >
                 {isLoading ? (
@@ -991,17 +1019,40 @@ export default function SafeSignPage() {
           </div>
         </section>
 
+        {/* 샘플 분석 진행 상태 카드 (메인 입력창과 분리되어 진행 상황 표시) */}
+        {isLoading && isSampleLoading ? (
+          <div
+            ref={loadingSectionRef}
+            role="status"
+            aria-live="polite"
+            className="scroll-mt-24 rounded-3xl border border-indigo-200/80 bg-white p-6 text-center shadow-sm"
+          >
+            <div className="mx-auto inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
+              <span>{uiLang === 'en' ? '🧪 Analyzing Sample Contract' : '🧪 샘플 계약서 분석 중'}</span>
+            </div>
+            <div className="mt-4 flex items-center justify-center gap-2.5 text-sm font-bold text-slate-900 sm:text-base">
+              <Loader2 className="h-5 w-5 animate-spin text-indigo-600" aria-hidden="true" />
+              <span>{currentLoadingMessage}</span>
+            </div>
+            <p className="mt-1.5 text-xs text-slate-500">
+              {uiLang === 'en'
+                ? 'Your main contract editor remains completely untouched.'
+                : '메인 화면의 실제 계약서 입력창은 그대로 유지됩니다.'}
+            </p>
+          </div>
+        ) : null}
+
         {/* 결과 리포트 섹션 */}
         {phase === 'success' && result ? (
           <div ref={resultSectionRef} className="scroll-mt-24 space-y-5">
             <ResultReport
               result={result}
-              category={category}
+              category={resultCategory}
               uiLang={uiLang}
               isSample={isSample}
               affiliateBanner={
                 <AffiliateBanner
-                  category={category}
+                  category={resultCategory}
                   status={result.overallStatus}
                   uiLang={uiLang}
                   onNotify={showToast}
@@ -1102,6 +1153,18 @@ export default function SafeSignPage() {
         </div>
       </footer>
 
+      {/* 샘플 계약서 전용 체험 모달 */}
+      <SamplePickerModal
+        isOpen={sampleModal.isOpen}
+        initialSampleKey={sampleModal.sampleKey}
+        uiLang={uiLang}
+        isLoading={isLoading}
+        onAnalyzeSample={handleAnalyzeSampleFromModal}
+        onClose={() =>
+          setSampleModal((prev) => ({ ...prev, isOpen: false }))
+        }
+      />
+
       {/* 법률 면책 및 개인정보 국외 이전 상세 모달 */}
       <LegalModal
         isOpen={legalModal.isOpen}
@@ -1114,7 +1177,7 @@ export default function SafeSignPage() {
       <ProWaitlistModal
         isOpen={proModal.isOpen}
         initialPlanId={proModal.planId}
-        contractCategory={category}
+        contractCategory={result ? resultCategory : category}
         uiLang={uiLang}
         onClose={closeProModal}
       />
