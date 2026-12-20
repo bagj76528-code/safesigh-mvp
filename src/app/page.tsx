@@ -52,6 +52,7 @@ import {
   categoryToSampleKey,
   findSampleByKey,
   getSampleByKey,
+  getSampleText,
   type SampleContractOption,
   type SampleKey,
 } from '@/components/safesign/SamplePickerModal';
@@ -247,6 +248,7 @@ export default function SafeSignPage() {
   const [jurisdiction, setJurisdiction] = useState<JurisdictionOption>('AUTO');
   const [inputMode, setInputMode] = useState<InputMode>('text');
   const [contractText, setContractText] = useState('');
+  const [activeSampleId, setActiveSampleId] = useState<SampleKey | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
 
@@ -283,8 +285,21 @@ export default function SafeSignPage() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastIdRef = useRef(0);
 
-  const handleLanguageChange = useCallback((nextLang: UiLang) => {
-    persistUiLang(nextLang);
+  const handleLanguageChange = useCallback(
+    (nextLang: UiLang) => {
+      persistUiLang(nextLang);
+      if (activeSampleId !== null) {
+        const matched = getSampleByKey(activeSampleId);
+        setContractText(getSampleText(matched, nextLang));
+      }
+    },
+    [activeSampleId],
+  );
+
+  // 사용자가 입력창을 직접 수정하거나 붙여넣기하면 activeSampleId를 즉시 null로 초기화 (사용자 작성본 보호)
+  const handleContractTextChange = useCallback((nextText: string) => {
+    setContractText(nextText);
+    setActiveSampleId(null);
   }, []);
 
   const openProModal = useCallback(
@@ -395,14 +410,19 @@ export default function SafeSignPage() {
     [],
   );
 
-  // URL 쿼리 파라미터(?sample=labor|lease|freelance|terms) 진입 시 샘플 전용 모달만 오픈 (자동 분석 금지)
+  // URL 쿼리 파라미터(?sample=labor|lease|freelance|terms) 진입 시 현재 언어에 맞는 전문 자동 로드
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const matchedSample = findSampleByKey(params.get('sample'));
     if (!matchedSample) return;
 
     const timer = setTimeout(() => {
-      setSampleModal({ isOpen: true, sampleKey: matchedSample.key });
+      const currentLang = getUiLangSnapshot();
+      setCategory(matchedSample.category);
+      setInputMode('text');
+      setContractText(getSampleText(matchedSample, currentLang));
+      setActiveSampleId(matchedSample.key);
+      setErrorMessage(null);
     }, 0);
 
     return () => {
@@ -425,9 +445,28 @@ export default function SafeSignPage() {
     });
   };
 
+  // 4종 샘플 버튼 클릭 시 현재 언어에 맞는 전문을 입력창에 채우고 activeSampleId 저장
+  const handleLoadSample = useCallback(
+    (sampleKey: SampleKey) => {
+      if (isLoading) return;
+      const sample = getSampleByKey(sampleKey);
+      setCategory(sample.category);
+      setInputMode('text');
+      setContractText(getSampleText(sample, uiLang));
+      setActiveSampleId(sample.key);
+      setErrorMessage(null);
+      inputSectionRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    },
+    [isLoading, uiLang],
+  );
+
   const handleTxtFileLoad = useCallback(
     (text: string, fileName: string, piiCount: number) => {
       setContractText(text);
+      setActiveSampleId(null);
       setInputMode('text');
       setErrorMessage(null);
       showToast(dict.inputCard.txtLoadedToast(fileName, piiCount), 'success');
@@ -601,6 +640,7 @@ export default function SafeSignPage() {
       fileInputRef.current.value = '';
     }
     setContractText('');
+    setActiveSampleId(null);
     setImageFile(null);
     setImagePreviewUrl(null);
     setJurisdiction('AUTO');
@@ -748,7 +788,7 @@ export default function SafeSignPage() {
                   inputMode={inputMode}
                   onInputModeChange={setInputMode}
                   contractText={contractText}
-                  onContractTextChange={setContractText}
+                  onContractTextChange={handleContractTextChange}
                   imageFile={imageFile}
                   imagePreviewUrl={imagePreviewUrl}
                   fileInputRef={fileInputRef}
@@ -1095,8 +1135,12 @@ export default function SafeSignPage() {
                         <button
                           key={sample.key}
                           type="button"
-                          onClick={() => handleSampleExperience(sample.key)}
-                          className="inline-flex h-8 items-center justify-center rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+                          onClick={() => handleLoadSample(sample.key)}
+                          className={`inline-flex h-8 items-center justify-center rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 ${
+                            activeSampleId === sample.key
+                              ? 'border-zinc-900 bg-zinc-900 text-white'
+                              : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900'
+                          }`}
                         >
                           {uiLang === 'en' ? sample.labelEn : sample.labelKo}
                         </button>
