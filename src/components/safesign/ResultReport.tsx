@@ -10,6 +10,7 @@ import type {
 } from '@/types/contract';
 import { I18N } from '@/lib/i18n';
 import { copyTextWithFallback } from '@/lib/clipboard';
+import { SafeSignLogo } from '@/components/SafeSignLogo';
 import { ClauseCard } from './ClauseCard';
 import {
   getRecommendedPlanInfo,
@@ -324,12 +325,18 @@ export function ResultReport({
           </div>
         )}
 
-        {/* 인라인 면책 안내 */}
-        <div className="border-t border-zinc-200 bg-zinc-50/70 px-4 py-3 text-[11px] leading-relaxed text-zinc-500 sm:px-5">
-          <strong className="font-medium text-zinc-700">
-            {copy.inlineDisclaimerPrefix}
-          </strong>{' '}
-          {copy.inlineDisclaimerBody}
+        {/* 인라인 면책 안내 + 브랜드 시그니처 */}
+        <div className="flex flex-col gap-2.5 border-t border-zinc-200 bg-zinc-50/70 px-4 py-3 text-[11px] leading-relaxed text-zinc-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <p className="min-w-0 flex-1">
+            <strong className="font-medium text-zinc-700">
+              {copy.inlineDisclaimerPrefix}
+            </strong>{' '}
+            {copy.inlineDisclaimerBody}
+          </p>
+          <div className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] text-zinc-400">
+            <SafeSignLogo variant="mark" className="h-4 w-4 opacity-75" />
+            <span>SafeSign</span>
+          </div>
         </div>
       </div>
 

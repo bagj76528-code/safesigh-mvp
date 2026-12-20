@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import { Analytics } from '@vercel/analytics/react';
 import './globals.css';
@@ -17,6 +17,10 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
 });
 
+export const viewport: Viewport = {
+  themeColor: '#F5F3EE',
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL(
     process.env.VERCEL_PROJECT_PRODUCTION_URL
@@ -25,12 +29,13 @@ export const metadata: Metadata = {
         ? `https://${process.env.VERCEL_URL}`
         : 'http://localhost:3000',
   ),
-  title: 'SafeSign — 계약서 독소조항 AI 스캐너',
+  title: 'SafeSign — Contract Risk Intelligence',
   description:
-    '단순 번역기가 아닙니다. 계약서 속 독소조항을 찾아내고, 기분 상하지 않는 수정 요청 멘트까지 바로 작성해 드립니다.',
+    '사인하기 전에 3초만. 계약서 속 독소조항과 정중한 수정 요청 멘트를 바로 확인하세요.',
   openGraph: {
-    title: 'SafeSign — 계약서 독소조항 AI 스캐너',
-    description: '서명 전 계약서 독소조항 진단과 협의 멘트를 한 번에 확인하세요.',
+    title: 'SafeSign — Contract Risk Intelligence',
+    description:
+      '사인하기 전에 3초만. 계약서 속 독소조항과 정중한 수정 요청 멘트를 바로 확인하세요.',
     type: 'website',
     locale: 'ko_KR',
     siteName: 'SafeSign',
@@ -46,7 +51,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       lang="ko"
       className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-[#FAFAFA] text-zinc-900">
+      <body className="min-h-full bg-[#FAFAFA] text-[#141413]">
         {children}
         <Analytics />
       </body>

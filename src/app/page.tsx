@@ -655,16 +655,14 @@ export default function SafeSignPage() {
       {/* 얇은 고정 헤더 (h-14 bg-white border-b border-zinc-200) */}
       <header className="sticky top-0 z-20 h-14 border-b border-zinc-200 bg-white">
         <div className="mx-auto flex h-full w-full max-w-7xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-2">
-            <SafeSignLogo
-              className="h-5 w-5 text-zinc-900"
-              accentColor="#0E2A8A"
-              strokeWidth={3.4}
-            />
-            <h1 className="text-[15px] font-semibold tracking-tight text-zinc-900">
-              SafeSign
-            </h1>
-          </div>
+          <button
+            type="button"
+            onClick={handleNewAnalysis}
+            aria-label={uiLang === 'en' ? 'SafeSign Home & Reset' : 'SafeSign 홈으로 초기화'}
+            className="inline-flex items-center rounded-md py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E2A8A]"
+          >
+            <SafeSignLogo variant="compact" priority />
+          </button>
 
           <div
             role="group"
@@ -920,12 +918,16 @@ export default function SafeSignPage() {
             className="scroll-mt-20 space-y-4 lg:col-span-7"
           >
             {isLoading ? (
-              /* 로딩 진행 패널 */
+              /* 로딩 진행 패널 (시안 04 Stacked 락업 포함) */
               <div
                 role="status"
                 aria-live="polite"
                 className="rounded-lg border border-zinc-200 bg-white p-6"
               >
+                <div className="mb-5 flex flex-col items-center justify-center border-b border-zinc-100 pb-5 text-center">
+                  <SafeSignLogo variant="stacked" />
+                </div>
+
                 <div className="flex items-center gap-2.5">
                   <Loader2
                     className="h-4 w-4 animate-spin text-zinc-900"
@@ -1108,46 +1110,56 @@ export default function SafeSignPage() {
         </div>
       </main>
 
-      {/* 미니멀 푸터 */}
+      {/* 미니멀 푸터 (우측 시안 04 mark + v0.5 · CONTRACT RISK INTELLIGENCE) */}
       <footer className="mt-auto border-t border-zinc-200 bg-white">
-        <div className="mx-auto flex w-full max-w-7xl flex-col items-start justify-between gap-2 px-4 py-4 text-xs text-zinc-500 sm:flex-row sm:items-center sm:px-6">
-          <p className="font-mono text-[11px]">{dict.footer.disclaimer}</p>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-            <button
-              type="button"
-              onClick={() => openLegalModal('disclaimer')}
-              className="text-zinc-500 transition-colors hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
-            >
-              {dict.footer.disclaimerLink}
-            </button>
-            <span aria-hidden="true" className="text-zinc-300">
-              ·
+        <div className="mx-auto flex w-full max-w-7xl flex-col items-start justify-between gap-3 px-4 py-4 text-xs text-zinc-500 sm:flex-row sm:items-center sm:px-6">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="font-mono text-[11px]">{dict.footer.disclaimer}</p>
+            <span aria-hidden="true" className="hidden text-zinc-300 sm:inline">
+              |
             </span>
-            <button
-              type="button"
-              onClick={() => openLegalModal('privacy')}
-              className="text-zinc-500 transition-colors hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
-            >
-              {dict.footer.privacyLink}
-            </button>
-            <span aria-hidden="true" className="text-zinc-300">
-              ·
-            </span>
-            <a
-              href={feedbackFormUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() =>
-                trackEvent('feedback_form_clicked', {
-                  location: 'footer',
-                  uiLang,
-                })
-              }
-              className="inline-flex items-center gap-1 text-zinc-500 transition-colors hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
-            >
-              <span>{dict.footer.feedbackLink}</span>
-              <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-            </a>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+              <button
+                type="button"
+                onClick={() => openLegalModal('disclaimer')}
+                className="text-zinc-500 transition-colors hover:text-[#141413] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E2A8A]"
+              >
+                {dict.footer.disclaimerLink}
+              </button>
+              <span aria-hidden="true" className="text-zinc-300">
+                ·
+              </span>
+              <button
+                type="button"
+                onClick={() => openLegalModal('privacy')}
+                className="text-zinc-500 transition-colors hover:text-[#141413] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E2A8A]"
+              >
+                {dict.footer.privacyLink}
+              </button>
+              <span aria-hidden="true" className="text-zinc-300">
+                ·
+              </span>
+              <a
+                href={feedbackFormUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() =>
+                  trackEvent('feedback_form_clicked', {
+                    location: 'footer',
+                    uiLang,
+                  })
+                }
+                className="inline-flex items-center gap-1 text-zinc-500 transition-colors hover:text-[#141413] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E2A8A]"
+              >
+                <span>{dict.footer.feedbackLink}</span>
+                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2 font-mono text-[11px] text-zinc-500">
+            <SafeSignLogo variant="mark" className="h-4 w-4" />
+            <span>v0.5 · CONTRACT RISK INTELLIGENCE</span>
           </div>
         </div>
       </footer>
