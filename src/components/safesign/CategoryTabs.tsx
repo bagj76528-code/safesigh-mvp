@@ -50,7 +50,8 @@ export function CategoryTabs({
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
       nextIndex = (currentIndex + 1) % CATEGORY_ITEMS.length;
     } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-      nextIndex = (currentIndex - 1 + CATEGORY_ITEMS.length) % CATEGORY_ITEMS.length;
+      nextIndex =
+        (currentIndex - 1 + CATEGORY_ITEMS.length) % CATEGORY_ITEMS.length;
     } else if (event.key === 'Home') {
       nextIndex = 0;
     } else if (event.key === 'End') {
@@ -68,53 +69,46 @@ export function CategoryTabs({
   };
 
   return (
-    <div>
-      <p className="mb-2.5 text-xs font-semibold tracking-tight text-slate-500">
-        {copy.categoryHeading}
-      </p>
-      <div
-        role="tablist"
-        aria-label={copy.categoryListLabel}
-        className="grid grid-cols-2 gap-2 sm:grid-cols-4"
-      >
-        {CATEGORY_ITEMS.map((item, index) => {
-          const Icon = item.icon;
-          const isSelected = selected === item.value;
+    <div
+      role="tablist"
+      aria-label={copy.categoryListLabel}
+      className="grid grid-cols-2 gap-1.5"
+    >
+      {CATEGORY_ITEMS.map((item, index) => {
+        const Icon = item.icon;
+        const isSelected = selected === item.value;
 
-          return (
-            <button
-              key={item.value}
-              ref={(el) => {
-                tabRefs.current[index] = el;
-              }}
-              id={getCategoryTabId(item.value)}
-              type="button"
-              role="tab"
-              aria-selected={isSelected}
-              aria-controls={panelId}
-              tabIndex={isSelected ? 0 : -1}
-              disabled={disabled}
-              onClick={() => onChange(item.value)}
-              onKeyDown={(e) => handleKeyDown(e, index)}
-              className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border px-3 py-2 text-[13px] font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm ${
-                isSelected
-                  ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
-                  : 'border-slate-200/90 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
+        return (
+          <button
+            key={item.value}
+            ref={(el) => {
+              tabRefs.current[index] = el;
+            }}
+            id={getCategoryTabId(item.value)}
+            type="button"
+            role="tab"
+            aria-selected={isSelected}
+            aria-controls={panelId}
+            tabIndex={isSelected ? 0 : -1}
+            disabled={disabled}
+            onClick={() => onChange(item.value)}
+            onKeyDown={(e) => handleKeyDown(e, index)}
+            className={`flex h-9 items-center justify-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 ${
+              isSelected
+                ? 'border-zinc-900 bg-zinc-900 text-white'
+                : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900'
+            }`}
+          >
+            <Icon
+              className={`h-3.5 w-3.5 shrink-0 ${
+                isSelected ? 'text-zinc-300' : 'text-zinc-400'
               }`}
-            >
-              <Icon
-                className={`h-4 w-4 shrink-0 ${
-                  isSelected ? 'text-indigo-300' : 'text-slate-400'
-                }`}
-                aria-hidden="true"
-              />
-              <span className="whitespace-nowrap">
-                {copy.categories[item.value]}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+              aria-hidden="true"
+            />
+            <span className="truncate">{copy.categories[item.value]}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

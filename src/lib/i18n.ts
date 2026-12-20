@@ -7,6 +7,7 @@ import type {
   UiLang,
 } from '@/types/contract';
 import type { PricingPlanId } from '@/components/safesign/pricingPlans';
+import type { PiiType } from '@/lib/redactPii';
 
 export const UI_LANG_STORAGE_KEY = 'safesign_ui_lang';
 
@@ -24,6 +25,19 @@ export interface LocalizedPlanCopy {
 export interface UiDictionary {
   brandSub: string;
   subtitle: string;
+  hero: {
+    badge: string;
+    subtitle: string;
+    tocHeading: string;
+    tocTitle: string;
+    tocDescription: string;
+    stepsLabel: string;
+    steps: readonly [
+      { step: string; title: string; detail: string },
+      { step: string; title: string; detail: string },
+      { step: string; title: string; detail: string },
+    ];
+  };
   intro: {
     dialogLabel: string;
     badge: string;
@@ -40,8 +54,15 @@ export interface UiDictionary {
     categoryHeading: string;
     categoryListLabel: string;
     categories: Record<ContractCategory, string>;
-    maskingTitle: string;
-    maskingBody: string;
+    maskingWarning: string;
+    maskingSampleBtn: string;
+    quickSampleHeading: string;
+    piiAutoBadge: (totalCount: number, details: string) => string;
+    piiLabels: Record<PiiType, string>;
+    piiPreviewShow: string;
+    piiPreviewHide: string;
+    piiPreviewNote: string;
+    txtLoadedToast: (fileName: string, piiCount: number) => string;
     inputModeListLabel: string;
     tabText: string;
     tabFile: string;
@@ -76,7 +97,10 @@ export interface UiDictionary {
     consentBody: string;
     consentDetails: string;
     consentRequiredHint: string;
+    consentLockedHint: string;
     analyzeBtn: string;
+    analyzeBtnLocked: string;
+    analyzeDisclaimer: string;
     loadingSteps: readonly [string, string, string];
   };
   report: {
@@ -87,6 +111,16 @@ export interface UiDictionary {
     frameworkBadgePrefix: string;
     overallHeading: string;
     overall: Record<OverallStatus, { label: string; headline: string }>;
+    summaryQuickCount: (high: number, medium: number) => string;
+    copyAllBtn: string;
+    copyAllDoneBtn: string;
+    copyAllSuccessToast: (count: number) => string;
+    copyAllFailToast: string;
+    shareBtn: string;
+    shareDoneBtn: string;
+    shareCopiedToast: string;
+    shareFailToast: string;
+    shareMessage: (url: string) => string;
     distributionTitle: string;
     totalClauses: (count: number) => string;
     progressBarAria: (high: number, medium: number, low: number) => string;
@@ -198,14 +232,44 @@ export const I18N: Record<UiLang, UiDictionary> = {
   ko: {
     brandSub: '세이프사인',
     subtitle: '서명 전 10초, 계약서 독소조항 AI 스캐너',
+    hero: {
+      badge: 'REVIEW SPECIFICATION',
+      subtitle:
+        '단순 번역기가 아닙니다. 계약서 속 독소조항을 찾아내고, 기분 상하지 않는 수정 요청 멘트까지 3초 만에 써드립니다.',
+      tocHeading: 'REVIEW CHECKLIST',
+      tocTitle: '서명 전 SafeSign이 점검하는 3가지 기준',
+      tocDescription:
+        '계약서를 붙여넣거나 사진·PDF를 올리면 아래 3가지 구조로 검토 리포트가 생성됩니다.',
+      stepsLabel: 'SafeSign 점검 기준',
+      steps: [
+        {
+          step: '01',
+          title: '독소조항 및 회색지대 탐지',
+          detail:
+            '위법 소지가 큰 DANGER 조항과 합법이지만 실무적으로 불리한 WARNING 조항을 원문 인용과 함께 분류합니다.',
+        },
+        {
+          step: '02',
+          title: '법령·관행 키워드 대조',
+          detail:
+            '한국(KR)·미국(US)·영국(UK) 기준에 맞춰 최저임금, 보증금, IP 귀속, 자동 갱신 등 핵심 리스크를 1~2줄로 풀이합니다.',
+        },
+        {
+          step: '03',
+          title: '바로 보내는 수정 요청 멘트',
+          detail:
+            '상대방의 반발을 줄이는 정중한 톤과 기준을 분명히 하는 단호한 톤 2가지를 작성해 원클릭으로 복사할 수 있습니다.',
+        },
+      ],
+    },
     intro: {
-      dialogLabel: 'SafeSign 세이프사인 인트로',
-      badge: 'AI CONTRACT SCANNER',
+      dialogLabel: 'SafeSign',
+      badge: 'CONTRACT REVIEW',
       headline: '서명 전 10초, 계약서 독소조항 AI 스캐너',
       subline:
-        '사진 한 장이나 PDF·텍스트로 불리한 조항과 수정 요청 멘트까지 바로 확인하세요.',
+        '단순 번역기가 아닙니다. 계약서 속 독소조항을 찾아내고, 기분 상하지 않는 수정 요청 멘트까지 3초 만에 써드립니다.',
       startBtn: '계약서 스캔 시작하기',
-      sampleBtn: '샘플 위험 계약서로 바로 체험하기',
+      sampleBtn: '샘플 위험 계약서로 체험하기',
     },
     inputCard: {
       sectionLabel: '계약서 입력',
@@ -221,9 +285,27 @@ export const I18N: Record<UiLang, UiDictionary> = {
         FREELANCE: '프리랜서·용역',
         GENERAL: '일반약관',
       },
-      maskingTitle: '개인정보를 가린 뒤 업로드해 주세요',
-      maskingBody:
-        '이름, 주민등록번호, 연락처, 주소, 계좌번호 등 민감한 개인정보는 모자이크하거나 지운 상태로 올려주세요. 입력하신 계약서는 자체 서버에 저장되지 않으며, AI 분석을 위해 외부 API(Google Gemini)로 전송된 후 즉시 파기됩니다.',
+      maskingWarning:
+        '로컬 마스킹 ON · 주민번호·연락처·이메일·계좌 자동 가림 (서버 미저장)',
+      maskingSampleBtn: '샘플로 체험하기',
+      quickSampleHeading: '개인정보 없이 샘플로 먼저 보기',
+      piiAutoBadge: (totalCount, details) =>
+        `민감정보 ${totalCount}건 자동 보호됨 (${details})`,
+      piiLabels: {
+        rrn: '주민/외국인번호',
+        phone: '연락처',
+        email: '이메일',
+        passport: '여권번호',
+        bank: '계좌번호',
+      },
+      piiPreviewShow: '보호된 텍스트 미리보기',
+      piiPreviewHide: '미리보기 접기',
+      piiPreviewNote:
+        '아래 마스킹된 텍스트만 서버로 전송됩니다. 실명·상세 주소가 남아 있다면 입력창에서 직접 지워주세요.',
+      txtLoadedToast: (fileName, piiCount) =>
+        piiCount > 0
+          ? `${fileName} 불러오기 완료 · 민감정보 ${piiCount}건이 자동 마스킹됩니다.`
+          : `${fileName} 텍스트를 불러왔습니다.`,
       inputModeListLabel: '입력 방식 선택',
       tabText: '텍스트 붙여넣기',
       tabFile: '사진 · PDF 업로드',
@@ -276,9 +358,12 @@ export const I18N: Record<UiLang, UiDictionary> = {
       consentBody:
         '계약서 내 개인정보(주민번호·연락처·계좌 등)를 직접 가렸으며, AI 분석을 위한 해외 서버(Google LLC) 전송 및 AI 분석의 참고용 한계(법률 자문 아님)를 확인하고 동의합니다.',
       consentDetails: '[상세 보기]',
-      consentRequiredHint:
-        '위 필수 동의 항목을 체크하면 AI 분석을 시작할 수 있어요.',
+      consentRequiredHint: '위 개인정보 보호 및 면책 안내에 동의해 주세요.',
+      consentLockedHint: '위 개인정보 보호 및 면책 안내에 동의해 주세요.',
       analyzeBtn: 'AI 독소조항 정밀 분석하기',
+      analyzeBtnLocked: '필수 동의 후 AI 분석 시작하기',
+      analyzeDisclaimer:
+        'SafeSign은 AI 기반 계약서 읽기 도우미이며 법률 자문이 아닙니다. 실제 계약 체결 전에는 반드시 전문가의 확인을 받으세요.',
       loadingSteps: [
         '계약서 조항을 읽고 있습니다...',
         '독소조항 여부를 대조 중입니다...',
@@ -288,7 +373,7 @@ export const I18N: Record<UiLang, UiDictionary> = {
     report: {
       sectionLabel: '계약서 분석 리포트',
       guideSectionLabel: '분석 안내',
-      sampleBadge: '🧪 샘플 체험 결과입니다',
+      sampleBadge: 'SAMPLE · 샘플 체험 결과입니다',
       sampleSub: '실제 계약서를 입력하면 맞춤 분석을 받을 수 있어요',
       frameworkBadgePrefix: '적용 기준',
       overallHeading: '종합 진단 리포트',
@@ -306,6 +391,18 @@ export const I18N: Record<UiLang, UiDictionary> = {
           headline: '큰 독소조항은 발견되지 않았어요',
         },
       },
+      summaryQuickCount: (high, medium) => `위험 ${high}건 · 주의 ${medium}건`,
+      copyAllBtn: '전체 협의 멘트 한 번에 복사',
+      copyAllDoneBtn: '전체 복사됨 ✓',
+      copyAllSuccessToast: (count) =>
+        `협의 멘트 ${count}건을 한 번에 복사했습니다!`,
+      copyAllFailToast: '복사에 실패했습니다. 개별 멘트를 직접 복사해 주세요.',
+      shareBtn: '이 도구 친구에게 공유하기',
+      shareDoneBtn: '공유 문구 복사됨 ✓',
+      shareCopiedToast: '공유 링크와 문구가 클립보드에 복사되었습니다!',
+      shareFailToast: '공유 문구를 복사하지 못했습니다. 주소를 직접 공유해 주세요.',
+      shareMessage: (url) =>
+        `계약서 사인 전에 3초 만에 독소조항이랑 수정 요청 멘트 뽑아주는 무료 툴(SafeSign) 써봤어요. 가짜 샘플로 바로 체험 가능: ${url}`,
       distributionTitle: '조항 위험도 분포',
       totalClauses: (count) => `총 ${count}개 조항 분석`,
       progressBarAria: (high, medium, low) =>
@@ -330,22 +427,22 @@ export const I18N: Record<UiLang, UiDictionary> = {
       },
       clause: {
         needsReview: '확인 필요',
-        originalQuoteLabel: '계약서 원문',
-        translatedQuoteLabel: '쉬운 원문 해석',
-        explanationLabel: '쉬운 말 해설',
+        originalQuoteLabel: '문제 조항',
+        translatedQuoteLabel: '원문 해석',
+        explanationLabel: '핵심 이유',
       },
       messageGen: {
-        heading: '바로 보낼 수 있는 수정 요청 메시지',
+        heading: '보낼 멘트',
         tablistLabel: '수정 요청 메시지 톤 선택',
         politeLabel: '정중한 톤',
-        politeHint: '관계를 유지하며 부드럽게 요청할 때',
+        politeHint: '관계를 유지하며 부드럽게 요청',
         firmLabel: '단호한 톤',
-        firmHint: '수정이 꼭 필요함을 분명히 전달할 때',
-        bubbleHeader: '메신저 전송용 추천 멘트',
+        firmHint: '수정 필요성을 분명히 전달',
+        bubbleHeader: '복사해서 바로 보낼 문구',
         translationLabel: '한국어 해석',
-        copyBtn: '메시지 복사하기',
-        copiedBtn: '복사됨!',
-        copySuccessToast: '클립보드에 복사되었습니다!',
+        copyBtn: '멘트 복사',
+        copiedBtn: '복사됨 ✓',
+        copySuccessToast: '클립보드에 복사되었습니다.',
         copyFailToast: '직접 복사해 주세요.',
       },
       pricing: {
@@ -426,19 +523,18 @@ export const I18N: Record<UiLang, UiDictionary> = {
       confirmBtn: '확인',
     },
     feedback: {
-      sectionLabel: '베타 사용 후기 설문',
-      badge: 'BETA FEEDBACK · 익명 1분 설문',
-      title: '방금 본 분석 결과와 카톡 멘트, 실전에서 쓸 만했나요?',
-      description:
-        '헷갈렸던 점이나 개선 아이디어를 익명으로 남겨주시면 서비스 개선에 바로 반영됩니다.',
-      ctaBtn: '1분 사용 후기 남기기',
+      sectionLabel: '30초 피드백 설문',
+      badge: '30초 피드백 · 익명 설문',
+      title: '분석이 부정확하거나 아쉬운 부분이 있었나요?',
+      description: '30초 피드백을 남겨주시면 바로 개선하겠습니다.',
+      ctaBtn: '피드백 남기기',
     },
     footer: {
       disclaimer:
-        '세이프사인(SafeSign)은 계약서 검토를 돕는 AI 텍스트 분석 유틸리티이며, 법무법인 또는 법률·노무 자문 서비스가 아닙니다. 제공되는 분석 결과 및 수정 멘트 초안은 참고용으로만 활용해 주시기 바라며, 이를 근거로 한 계약 체결·분쟁 등에 대해 서비스 운영자는 법적 책임을 지지 않습니다.',
-      disclaimerLink: '면책 고지 및 이용 안내',
-      privacyLink: '개인정보 처리 및 국외 이전 안내',
-      feedbackLink: '베타 피드백 남기기',
+        'Built by a 17yo student in Korea · AI 계약서 읽기 도우미 (법률 자문 아님)',
+      disclaimerLink: '면책 고지',
+      privacyLink: '개인정보 처리',
+      feedbackLink: '피드백',
     },
     legalModal: {
       title: '세이프사인 이용 및 개인정보 안내',
@@ -582,14 +678,44 @@ export const I18N: Record<UiLang, UiDictionary> = {
   en: {
     brandSub: 'AI Scanner',
     subtitle: '10-second AI contract red-flag & gray-area scanner',
+    hero: {
+      badge: 'REVIEW SPECIFICATION',
+      subtitle:
+        'Not a plain translator. Spot risky contract clauses and get polite pushback messages in seconds.',
+      tocHeading: 'REVIEW CHECKLIST',
+      tocTitle: '3 Things SafeSign Checks Before You Sign',
+      tocDescription:
+        'Paste clauses or upload a photo/PDF on the left to generate a structured review report here.',
+      stepsLabel: 'SafeSign review criteria',
+      steps: [
+        {
+          step: '01',
+          title: 'Red-Flag & Gray-Area Detection',
+          detail:
+            'Separates unenforceable DANGER clauses from legal-but-unfair WARNING gray areas with exact verbatim quotes.',
+        },
+        {
+          step: '02',
+          title: 'Statutory & Market Keywords',
+          detail:
+            'Checks KR, US, and UK norms—wages, security deposits, IP ownership, non-competes, and auto-renewals—in plain language.',
+        },
+        {
+          step: '03',
+          title: 'Ready-to-Send Pushback Replies',
+          detail:
+            'Drafts both Polite and Firm messages you can copy in one click and send straight to a landlord, employer, or client.',
+        },
+      ],
+    },
     intro: {
-      dialogLabel: 'SafeSign Intro',
-      badge: 'AI CONTRACT SCANNER',
+      dialogLabel: 'SafeSign',
+      badge: 'CONTRACT REVIEW',
       headline: 'Scan Contract Red Flags in 10 Seconds',
       subline:
-        'Upload a photo, PDF, or text to spot hidden risks across KR, US & UK frameworks—with ready-to-send negotiation drafts.',
+        'Not a plain translator. Spot risky contract clauses and get polite pushback messages in seconds.',
       startBtn: 'Start Scanning Contract',
-      sampleBtn: 'Try Sample Risky Contract (US)',
+      sampleBtn: 'Try Sample Risky Contract',
     },
     inputCard: {
       sectionLabel: 'Contract Input',
@@ -605,9 +731,27 @@ export const I18N: Record<UiLang, UiDictionary> = {
         FREELANCE: 'Freelance / MSA',
         GENERAL: 'General / ToS',
       },
-      maskingTitle: 'Please redact personal information before uploading',
-      maskingBody:
-        'Mask or remove sensitive details such as full name, SSN/ID number, phone, address, and bank account details. Your contract is never stored in our database and is transmitted only to Google Gemini API for real-time analysis.',
+      maskingWarning:
+        'Local Masking ON · ID, phone, email & bank auto-redacted (never stored)',
+      maskingSampleBtn: 'Try Sample',
+      quickSampleHeading: 'Preview with a sample (no personal info)',
+      piiAutoBadge: (totalCount, details) =>
+        `${totalCount} sensitive item${totalCount === 1 ? '' : 's'} auto-masked (${details})`,
+      piiLabels: {
+        rrn: 'ID No.',
+        phone: 'Phone',
+        email: 'Email',
+        passport: 'Passport',
+        bank: 'Bank No.',
+      },
+      piiPreviewShow: 'Preview Masked Text',
+      piiPreviewHide: 'Hide Preview',
+      piiPreviewNote:
+        'Only the masked text below is sent to the AI API. Please remove any full names or exact addresses manually.',
+      txtLoadedToast: (fileName, piiCount) =>
+        piiCount > 0
+          ? `Loaded ${fileName} · ${piiCount} sensitive item(s) will be auto-masked.`
+          : `Loaded text from ${fileName}.`,
       inputModeListLabel: 'Input Mode',
       tabText: 'Paste Text',
       tabFile: 'Photo · PDF Upload',
@@ -663,8 +807,13 @@ export const I18N: Record<UiLang, UiDictionary> = {
         'I have masked sensitive personal info (ID/SSN, phone, bank details), and I acknowledge cross-border AI processing (Google LLC) and that SafeSign is an AI document review utility—not legal advice.',
       consentDetails: '[View Details]',
       consentRequiredHint:
-        'Please check the required acknowledgement above to start scanning.',
+        'Please agree to the privacy & disclaimer notice above.',
+      consentLockedHint:
+        'Please agree to the privacy & disclaimer notice above.',
       analyzeBtn: 'Scan Contract with AI',
+      analyzeBtnLocked: 'Agree Above to Unlock AI Scan',
+      analyzeDisclaimer:
+        'SafeSign is an AI-powered reading aid, not legal advice. Always consult a qualified professional before signing binding agreements.',
       loadingSteps: [
         'Reading contract clauses...',
         'Checking legal risks & gray areas...',
@@ -674,7 +823,7 @@ export const I18N: Record<UiLang, UiDictionary> = {
     report: {
       sectionLabel: 'Contract Analysis Report',
       guideSectionLabel: 'Analysis Notice',
-      sampleBadge: '🧪 Sample Preview Result',
+      sampleBadge: 'SAMPLE · Preview Result',
       sampleSub: 'Upload or paste your own contract for a custom scan',
       frameworkBadgePrefix: 'Framework',
       overallHeading: 'Summary Report',
@@ -692,6 +841,18 @@ export const I18N: Record<UiLang, UiDictionary> = {
           headline: 'No major red flags detected',
         },
       },
+      summaryQuickCount: (high, medium) => `${high} Danger · ${medium} Warning`,
+      copyAllBtn: 'Copy All Negotiation Replies',
+      copyAllDoneBtn: 'All Copied ✓',
+      copyAllSuccessToast: (count) =>
+        `Copied all ${count} negotiation replies to clipboard!`,
+      copyAllFailToast: 'Copy failed. Please copy replies individually.',
+      shareBtn: 'Share SafeSign with a Friend',
+      shareDoneBtn: 'Share Text Copied ✓',
+      shareCopiedToast: 'Share text & link copied to clipboard!',
+      shareFailToast: 'Could not copy share text. Please copy the URL manually.',
+      shareMessage: (url) =>
+        `Tested SafeSign — a free tool that flags risky contract clauses and writes polite pushback replies (with built-in samples): ${url}`,
       distributionTitle: 'Clause Risk Breakdown',
       totalClauses: (count) => `${count} key clause${count === 1 ? '' : 's'} flagged`,
       progressBarAria: (high, medium, low) =>
@@ -716,22 +877,22 @@ export const I18N: Record<UiLang, UiDictionary> = {
       },
       clause: {
         needsReview: 'Needs Review',
-        originalQuoteLabel: 'Original Clause',
-        translatedQuoteLabel: 'Plain-English Translation',
-        explanationLabel: 'Plain-Language Breakdown',
+        originalQuoteLabel: 'Flagged Clause',
+        translatedQuoteLabel: 'Translation',
+        explanationLabel: 'Why It Matters',
       },
       messageGen: {
-        heading: 'Ready-to-Send Negotiation Draft',
+        heading: 'Draft Reply',
         tablistLabel: 'Choose message tone',
         politeLabel: 'Polite',
         politeHint: 'Collaborative & low-friction',
         firmLabel: 'Firm',
         firmHint: 'Clear & business-direct',
-        bubbleHeader: 'Suggested message (in contract language)',
+        bubbleHeader: 'Ready to paste into chat or email',
         translationLabel: 'English meaning',
-        copyBtn: 'Copy Message',
-        copiedBtn: 'Copied!',
-        copySuccessToast: 'Copied to clipboard!',
+        copyBtn: 'Copy Reply',
+        copiedBtn: 'Copied ✓',
+        copySuccessToast: 'Copied to clipboard.',
         copyFailToast: 'Please copy the text manually.',
       },
       pricing: {
@@ -814,20 +975,18 @@ export const I18N: Record<UiLang, UiDictionary> = {
       confirmBtn: 'Done',
     },
     feedback: {
-      sectionLabel: 'Beta Feedback Survey',
-      badge: 'BETA FEEDBACK · Anonymous 1-Min Survey',
-      title:
-        'Were these risk flags and negotiation messages helpful for your contract?',
-      description:
-        'Share anonymous feedback on US/UK/KR legal accuracy, translations, or UX to help us improve SafeSign.',
-      ctaBtn: 'Take 1-Min Feedback Survey',
+      sectionLabel: '30-Second Feedback',
+      badge: '30-SEC FEEDBACK · Anonymous',
+      title: 'Found something inaccurate or confusing?',
+      description: 'Drop a 30-second note so I can fix it.',
+      ctaBtn: 'Leave Feedback',
     },
     footer: {
       disclaimer:
-        'SafeSign is an AI document review utility, not legal advice and not a law firm. Analysis outputs and negotiation drafts are for informational reference only; always consult a licensed attorney or solicitor in your jurisdiction before signing or disputing a contract.',
-      disclaimerLink: 'Disclaimer & Terms',
-      privacyLink: 'Privacy & Data Transfer',
-      feedbackLink: 'Beta Feedback',
+        'Built by a 17yo student in Korea · Reading aid, not legal advice',
+      disclaimerLink: 'Disclaimer',
+      privacyLink: 'Privacy',
+      feedbackLink: 'Feedback',
     },
     legalModal: {
       title: 'Disclaimer & Privacy Notice',

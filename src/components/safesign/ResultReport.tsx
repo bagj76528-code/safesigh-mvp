@@ -1,20 +1,7 @@
-import type { ReactNode } from 'react';
-import {
-  AlertOctagon,
-  AlertTriangle,
-  Bell,
-  Check,
-  CheckCircle2,
-  FileWarning,
-  Info,
-  Pencil,
-  RotateCcw,
-  Scale,
-  ShieldAlert,
-  ShieldCheck,
-  Sparkles,
-  type LucideIcon,
-} from 'lucide-react';
+'use client';
+
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Check, Copy, Pencil, RotateCcw, Share2 } from 'lucide-react';
 import type {
   ContractAnalysisResult,
   ContractCategory,
@@ -22,37 +9,26 @@ import type {
   UiLang,
 } from '@/types/contract';
 import { I18N } from '@/lib/i18n';
+import { copyTextWithFallback } from '@/lib/clipboard';
 import { ClauseCard } from './ClauseCard';
 import {
   getRecommendedPlanInfo,
   type PricingPlanId,
 } from './pricingPlans';
 
-interface OverallBannerStyle {
-  icon: LucideIcon;
-  containerClass: string;
-  badgeClass: string;
-  iconWrapClass: string;
+interface OverallDocumentStyle {
+  tagClass: string;
 }
 
-const OVERALL_STYLE_MAP: Record<OverallStatus, OverallBannerStyle> = {
+const OVERALL_STYLE_MAP: Record<OverallStatus, OverallDocumentStyle> = {
   DANGER: {
-    icon: ShieldAlert,
-    containerClass: 'border-rose-200/80 bg-rose-50/75',
-    badgeClass: 'bg-rose-600 text-white',
-    iconWrapClass: 'bg-rose-100 text-rose-600 ring-1 ring-rose-200/70',
+    tagClass: 'border-red-200 bg-red-50 text-red-700',
   },
   WARNING: {
-    icon: AlertTriangle,
-    containerClass: 'border-amber-200/80 bg-amber-50/75',
-    badgeClass: 'bg-amber-500 text-white',
-    iconWrapClass: 'bg-amber-100 text-amber-700 ring-1 ring-amber-200/70',
+    tagClass: 'border-amber-200 bg-amber-50 text-amber-700',
   },
   SAFE: {
-    icon: ShieldCheck,
-    containerClass: 'border-emerald-200/80 bg-emerald-50/75',
-    badgeClass: 'bg-emerald-600 text-white',
-    iconWrapClass: 'bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200/70',
+    tagClass: 'border-zinc-200 bg-zinc-100 text-zinc-700',
   },
 };
 
@@ -80,46 +56,129 @@ export function ResultReport({
   onEditAndReanalyze,
 }: ResultReportProps) {
   const copy = I18N[uiLang].report;
+  const [allCopied, setAllCopied] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+  const copyAllTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shareTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyAllTimerRef.current !== null) {
+        clearTimeout(copyAllTimerRef.current);
+      }
+      if (shareTimerRef.current !== null) {
+        clearTimeout(shareTimerRef.current);
+      }
+    };
+  }, []);
+
+  const negotiableClauses = result.clauses
+    .map((clause) => ({
+      title: clause.clauseTitle,
+      message: clause.politeMessage?.trim() || clause.firmMessage?.trim() || '',
+    }))
+    .filter((item) => item.message.length > 0);
+
+  const handleCopyAllReplies = async () => {
+    if (negotiableClauses.length === 0) return;
+
+    const combined = negotiableClauses
+      .map((item, index) => `${index + 1}. [${item.title}]\n${item.message}`)
+      .join('\n\n');
+
+    const succeeded = await copyTextWithFallback(combined);
+    if (succeeded) {
+      setAllCopied(true);
+      onNotify(copy.copyAllSuccessToast(negotiableClauses.length), 'success');
+      if (copyAllTimerRef.current !== null) {
+        clearTimeout(copyAllTimerRef.current);
+      }
+      copyAllTimerRef.current = setTimeout(() => {
+        setAllCopied(false);
+        copyAllTimerRef.current = null;
+      }, 2000);
+    } else {
+      onNotify(copy.copyAllFailToast, 'error');
+    }
+  };
+
+  const handleShareTool = async () => {
+    const currentUrl =
+      typeof window !== 'undefined'
+        ? window.location.href
+        : 'https://safesign-mvp.vercel.app/';
+    const shareText = copy.shareMessage(currentUrl);
+
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function'
+    ) {
+      try {
+        await navigator.share({
+          title: 'SafeSign',
+          text: shareText,
+          url: currentUrl,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return;
+        }
+      }
+    }
+
+    const succeeded = await copyTextWithFallback(shareText);
+    if (succeeded) {
+      setShareCopied(true);
+      onNotify(copy.shareCopiedToast, 'success');
+      if (shareTimerRef.current !== null) {
+        clearTimeout(shareTimerRef.current);
+      }
+      shareTimerRef.current = setTimeout(() => {
+        setShareCopied(false);
+        shareTimerRef.current = null;
+      }, 2000);
+    } else {
+      onNotify(copy.shareFailToast, 'error');
+    }
+  };
 
   if (result.status !== 'OK') {
     const primaryMessage = copy.nonOkGuidance[result.status];
 
     return (
       <section aria-label={copy.guideSectionLabel} className="space-y-4">
-        {isSample ? (
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-xs font-bold text-indigo-700 shadow-2xs">
-            <span>{copy.sampleBadge}</span>
-          </div>
-        ) : null}
+        <div className="rounded-lg border border-zinc-200 bg-white p-5 sm:p-6">
+          {isSample ? (
+            <span className="mb-3 inline-flex items-center rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-600">
+              {copy.sampleBadge}
+            </span>
+          ) : null}
 
-        <div className="rounded-2xl border border-amber-200/80 bg-white p-6 text-center shadow-sm">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700 ring-1 ring-amber-200/80">
-            <FileWarning className="h-6 w-6" aria-hidden="true" />
-          </div>
-          <h2 className="mt-4 text-base font-bold text-slate-900">
+          <h2 className="text-base font-semibold text-zinc-900">
             {primaryMessage}
           </h2>
           {result.summary.trim() ? (
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+            <p className="mt-1.5 text-sm leading-relaxed text-zinc-600">
               {result.summary}
             </p>
           ) : null}
 
-          <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row">
+          <div className="mt-5 flex flex-col gap-2 sm:flex-row">
             <button
               type="button"
               onClick={onNewAnalysis}
-              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:w-auto"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-zinc-900 px-4 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
             >
-              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{copy.resetNewBtn}</span>
             </button>
             <button
               type="button"
               onClick={onEditAndReanalyze}
-              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white px-5 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:w-auto"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-white px-4 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900"
             >
-              <Pencil className="h-4 w-4 text-slate-400" aria-hidden="true" />
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{copy.resetEditBtn}</span>
             </button>
           </div>
@@ -130,7 +189,6 @@ export function ResultReport({
 
   const bannerStyle = OVERALL_STYLE_MAP[result.overallStatus];
   const bannerCopy = copy.overall[result.overallStatus];
-  const BannerIcon = bannerStyle.icon;
 
   const { high, medium, low } = result.riskCount;
   const totalCount = high + medium + low;
@@ -147,245 +205,236 @@ export function ResultReport({
   const frameworkLabel = result.appliedJurisdictionLabel?.trim();
 
   return (
-    <section aria-label={copy.sectionLabel} className="space-y-5">
-      {/* 상단 메타 배지 영역 (샘플 배지 + 적용 법률 기준 배지) */}
-      {isSample || frameworkLabel ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {isSample ? (
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/90 bg-indigo-50 px-3.5 py-1.5 text-xs font-bold text-indigo-700 shadow-2xs">
-              <span>{copy.sampleBadge}</span>
-            </div>
-          ) : null}
-
-          {frameworkLabel ? (
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs">
-              <Scale className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
-              <span className="text-slate-400">{copy.frameworkBadgePrefix}:</span>
-              <span className="text-slate-900">{frameworkLabel}</span>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      {/* 종합 안전 배너 */}
-      <div
-        className={`rounded-3xl border p-5 shadow-sm sm:p-6 ${bannerStyle.containerClass}`}
-      >
-        <div className="flex items-start gap-3.5">
-          <div
-            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${bannerStyle.iconWrapClass}`}
-          >
-            <BannerIcon className="h-6 w-6" aria-hidden="true" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
+    <section aria-label={copy.sectionLabel} className="space-y-4">
+      {/* 메인 진단 리포트 컨테이너 */}
+      <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white">
+        {/* 종합 헤더 */}
+        <div className="border-b border-zinc-200 px-4 py-4 sm:px-5 sm:py-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span
-                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold tracking-tight ${bannerStyle.badgeClass}`}
+                className={`inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${bannerStyle.tagClass}`}
               >
-                {bannerCopy.label}
+                {result.overallStatus} · {bannerCopy.label}
               </span>
-              <span className="text-xs font-semibold text-slate-500">
-                {copy.overallHeading}
-              </span>
+              {isSample ? (
+                <span className="inline-flex items-center rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-600">
+                  {copy.sampleBadge}
+                </span>
+              ) : null}
             </div>
-            <h2 className="mt-1.5 text-base font-bold leading-snug tracking-tight text-slate-900 sm:text-lg">
-              {bannerCopy.headline}
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-700">
-              {result.summary}
-            </p>
-          </div>
-        </div>
 
-        {/* 위험 / 주의 / 안전 비율 가로 진행 바 + 수치 카드 */}
-        <div className="mt-5 rounded-2xl border border-white/80 bg-white/90 p-4 shadow-xs backdrop-blur-xs">
-          <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-600">
-            <span>{copy.distributionTitle}</span>
-            <span className="tabular-nums text-slate-400">
-              {copy.totalClauses(totalCount)}
-            </span>
+            {frameworkLabel ? (
+              <span className="font-mono text-[11px] text-zinc-500">
+                {copy.frameworkBadgePrefix}:{' '}
+                <strong className="font-medium text-zinc-800">
+                  {frameworkLabel}
+                </strong>
+              </span>
+            ) : null}
           </div>
 
+          <h2 className="mt-2.5 text-base font-semibold tracking-tight text-zinc-900 sm:text-lg">
+            {bannerCopy.headline}
+          </h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-zinc-600">
+            {result.summary}
+          </p>
+
+          {/* 위험도 분포 바 */}
           <div
             role="img"
             aria-label={copy.progressBarAria(high, medium, low)}
-            className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100"
+            className="mt-3.5 flex h-1.5 w-full overflow-hidden rounded-sm bg-zinc-100"
           >
             {high > 0 ? (
               <div
                 style={{ width: `${highPct}%` }}
-                className="h-full bg-rose-500 transition-all duration-300"
+                className="h-full bg-red-600"
               />
             ) : null}
             {medium > 0 ? (
               <div
                 style={{ width: `${mediumPct}%` }}
-                className="h-full bg-amber-400 transition-all duration-300"
+                className="h-full bg-amber-500"
               />
             ) : null}
             {low > 0 ? (
               <div
                 style={{ width: `${lowPct}%` }}
-                className="h-full bg-emerald-500 transition-all duration-300"
+                className="h-full bg-zinc-400"
               />
             ) : null}
           </div>
+        </div>
 
-          <div className="mt-3.5 grid grid-cols-3 gap-2 sm:gap-3">
-            <div className="rounded-xl bg-rose-50/70 px-2.5 py-2.5 text-center ring-1 ring-rose-100">
-              <div className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-rose-700">
-                <AlertOctagon className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{copy.riskLabels.HIGH}</span>
-              </div>
-              <p className="mt-0.5 text-lg font-extrabold tabular-nums text-rose-700 sm:text-xl">
-                {high}
-                {copy.countUnit ? (
-                  <span className="ml-0.5 text-xs font-semibold">
-                    {copy.countUnit}
-                  </span>
-                ) : null}
-              </p>
-            </div>
-
-            <div className="rounded-xl bg-amber-50/70 px-2.5 py-2.5 text-center ring-1 ring-amber-100">
-              <div className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-amber-800">
-                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{copy.riskLabels.MEDIUM}</span>
-              </div>
-              <p className="mt-0.5 text-lg font-extrabold tabular-nums text-amber-800 sm:text-xl">
-                {medium}
-                {copy.countUnit ? (
-                  <span className="ml-0.5 text-xs font-semibold">
-                    {copy.countUnit}
-                  </span>
-                ) : null}
-              </p>
-            </div>
-
-            <div className="rounded-xl bg-emerald-50/70 px-2.5 py-2.5 text-center ring-1 ring-emerald-100">
-              <div className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-emerald-700">
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{copy.riskLabels.LOW}</span>
-              </div>
-              <p className="mt-0.5 text-lg font-extrabold tabular-nums text-emerald-700 sm:text-xl">
-                {low}
-                {copy.countUnit ? (
-                  <span className="ml-0.5 text-xs font-semibold">
-                    {copy.countUnit}
-                  </span>
-                ) : null}
-              </p>
-            </div>
+        {/* 상단 요약 바: 위험 N건 · 주의 M건 + 전체 협의 멘트 한 번에 복사 */}
+        <div className="flex flex-col gap-2.5 border-b border-zinc-200 bg-zinc-50/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <span className="font-semibold text-zinc-900">
+              {copy.summaryQuickCount(high, medium)}
+            </span>
+            <span className="text-zinc-400">·</span>
+            <span className="text-zinc-500">
+              {copy.clausesSortMeta(result.clauses.length)}
+            </span>
           </div>
+
+          {negotiableClauses.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => void handleCopyAllReplies()}
+              className={`inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 sm:w-auto ${
+                allCopied
+                  ? 'border-zinc-900 bg-zinc-900 text-white'
+                  : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900'
+              }`}
+            >
+              {allCopied ? (
+                <>
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{copy.copyAllDoneBtn}</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
+                  <span>{copy.copyAllBtn}</span>
+                </>
+              )}
+            </button>
+          ) : null}
         </div>
-      </div>
 
-      {/* 요약 카드 하단 인라인 면책 고지 */}
-      <div className="flex items-start gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-100/80 px-4 py-3 text-xs leading-relaxed text-slate-600">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
-        <p>
-          <strong className="font-semibold text-slate-700">
-            {copy.inlineDisclaimerPrefix}
-          </strong>{' '}
-          {copy.inlineDisclaimerBody}
-        </p>
-      </div>
-
-      {/* 조항 카드 리스트 (서버 정렬 순서 그대로 유지) */}
-      <div className="space-y-3.5">
-        <div className="flex items-center justify-between px-1">
-          <h3 className="text-sm font-bold text-slate-800">
-            {copy.clausesHeading}
-          </h3>
-          <span className="text-xs font-semibold text-slate-400">
-            {copy.clausesSortMeta(result.clauses.length)}
-          </span>
-        </div>
-
+        {/* 번호별 조항 분석 리스트 */}
         {result.clauses.length > 0 ? (
-          <div className="space-y-4">
-            {result.clauses.map((clause) => (
+          <div className="divide-y divide-zinc-200">
+            {result.clauses.map((clause, index) => (
               <ClauseCard
                 key={clause.id}
                 clause={clause}
+                index={index}
                 uiLang={uiLang}
                 onNotify={onNotify}
               />
             ))}
           </div>
         ) : (
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 text-center text-sm text-slate-600 shadow-sm">
+          <div className="p-6 text-center text-sm text-zinc-500">
             {copy.emptyClauses}
           </div>
         )}
+
+        {/* 인라인 면책 안내 */}
+        <div className="border-t border-zinc-200 bg-zinc-50/70 px-4 py-3 text-[11px] leading-relaxed text-zinc-500 sm:px-5">
+          <strong className="font-medium text-zinc-700">
+            {copy.inlineDisclaimerPrefix}
+          </strong>{' '}
+          {copy.inlineDisclaimerBody}
+        </div>
       </div>
 
-      {/* 타깃별 3단계 플랜 선택 카드 섹션 (수요 검증) */}
+      {/* 하단 액션 바: 친구 공유 · 다른 계약서 분석 · 수정 후 재분석 */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <button
+          type="button"
+          onClick={() => void handleShareTool()}
+          className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 ${
+            shareCopied
+              ? 'border-zinc-900 bg-zinc-900 text-white'
+              : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900'
+          }`}
+        >
+          {shareCopied ? (
+            <>
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{copy.shareDoneBtn}</span>
+            </>
+          ) : (
+            <>
+              <Share2 className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
+              <span>{copy.shareBtn}</span>
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onNewAnalysis}
+          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-zinc-900 px-3 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+        >
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{copy.resetNewBtn}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onEditAndReanalyze}
+          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+        >
+          <Pencil className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
+          <span>{copy.resetEditBtn}</span>
+        </button>
+      </div>
+
+      {/* 타깃별 3단계 플랜 선택 카드 */}
       <aside
         aria-label={copy.pricing.sectionLabel}
-        className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6"
+        className="overflow-hidden rounded-lg border border-zinc-200 bg-white"
       >
-        <div className="mb-4">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/70 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
-            <Sparkles className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
-            <span>{copy.pricing.badge}</span>
+        <div className="border-b border-zinc-200 bg-zinc-50/70 px-4 py-3.5 sm:px-5">
+          <span className="font-mono text-[11px] font-medium text-zinc-500 uppercase">
+            {copy.pricing.badge}
           </span>
-          <h3 className="mt-2.5 text-base font-bold tracking-tight text-slate-900 sm:text-lg">
+          <h3 className="mt-0.5 text-sm font-semibold text-zinc-900">
             {copy.pricing.title}
           </h3>
-          <p className="mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm">
+          <p className="mt-0.5 text-xs text-zinc-500">
             {copy.pricing.subtitle}
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+        <div className="grid grid-cols-1 divide-y divide-zinc-200 md:grid-cols-3 md:divide-x md:divide-y-0">
           {copy.pricing.plans.map((plan) => {
             const isRecommended = plan.id === recommended.planId;
             return (
               <div
                 key={plan.id}
-                className={`flex flex-col rounded-2xl border p-4 transition-all ${
-                  isRecommended
-                    ? 'border-indigo-500 bg-indigo-50/30 shadow-sm ring-1 ring-indigo-500/20'
-                    : 'border-slate-200/90 bg-slate-50/40'
+                className={`flex flex-col p-4 ${
+                  isRecommended ? 'bg-zinc-50/60' : 'bg-white'
                 }`}
               >
-                <div className="flex min-h-[24px] items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-slate-900">
+                <div className="flex min-h-[22px] items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-zinc-900">
                     {plan.name}
                   </span>
                   {isRecommended ? (
-                    <span className="shrink-0 rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                    <span className="rounded-md bg-zinc-900 px-1.5 py-0.5 text-[10px] font-medium text-white">
                       {recommendedBadgeText}
                     </span>
                   ) : null}
                 </div>
 
-                <div className="mt-2.5 flex flex-wrap items-baseline gap-1.5">
-                  <span className="text-xl font-extrabold tracking-tight text-slate-900">
+                <div className="mt-2 flex flex-wrap items-baseline gap-1">
+                  <span className="text-lg font-semibold tracking-tight text-zinc-900">
                     {plan.price}
                   </span>
-                  <span className="text-xs font-medium text-slate-500">
+                  <span className="text-[11px] text-zinc-500">
                     / {plan.unit}
                   </span>
                 </div>
 
-                <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-500">
                   {plan.targetDescription}
                 </p>
 
-                <ul className="mt-3.5 mb-5 flex-1 space-y-2 border-t border-slate-200/70 pt-3.5">
+                <ul className="mt-3 mb-4 flex-1 space-y-1.5 border-t border-zinc-200 pt-3">
                   {plan.features.map((feature) => (
                     <li
                       key={feature}
-                      className="flex items-start gap-2 text-xs leading-snug text-slate-700"
+                      className="flex items-start gap-2 text-xs leading-snug text-zinc-700"
                     >
                       <Check
-                        className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                          isRecommended
-                            ? 'text-indigo-600'
-                            : 'text-emerald-600'
-                        }`}
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-400"
                         aria-hidden="true"
                       />
                       <span>{feature}</span>
@@ -396,14 +445,13 @@ export function ResultReport({
                 <button
                   type="button"
                   onClick={() => onOpenProModal(plan.id)}
-                  className={`mt-auto inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 ${
+                  className={`mt-auto inline-flex h-8 w-full items-center justify-center rounded-md border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 ${
                     isRecommended
-                      ? 'bg-indigo-600 text-white shadow-xs hover:bg-indigo-700'
-                      : 'bg-slate-900 text-white hover:bg-slate-800'
+                      ? 'border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800'
+                      : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900'
                   }`}
                 >
-                  <Bell className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{copy.pricing.ctaBtn}</span>
+                  {copy.pricing.ctaBtn}
                 </button>
               </div>
             );
@@ -411,29 +459,8 @@ export function ResultReport({
         </div>
       </aside>
 
-      {/* 맞춤 제휴 배너 (3단계 플랜 카드 바로 아래, 재분석 버튼 위) */}
+      {/* 맞춤 제휴 안내 */}
       {affiliateBanner ?? null}
-
-      {/* 하단 재분석 버튼 영역 */}
-      <div className="flex flex-col gap-2.5 pt-2 sm:flex-row">
-        <button
-          type="button"
-          onClick={onNewAnalysis}
-          className="inline-flex h-12 w-full flex-1 items-center justify-center gap-2 rounded-2xl bg-slate-900 px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
-        >
-          <RotateCcw className="h-4 w-4 text-indigo-300" aria-hidden="true" />
-          <span>{copy.resetNewBtn}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onEditAndReanalyze}
-          className="inline-flex h-12 w-full flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white px-5 text-sm font-semibold text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
-        >
-          <Pencil className="h-4 w-4 text-slate-400" aria-hidden="true" />
-          <span>{copy.resetEditBtn}</span>
-        </button>
-      </div>
     </section>
   );
 }

@@ -2,6 +2,7 @@
 
 import {
   useId,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -11,15 +12,17 @@ import {
 } from 'react';
 import {
   AlertCircle,
+  Eye,
+  EyeOff,
   FileText,
   FileUp,
-  Lock,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import type { ContractCategory, UiLang } from '@/types/contract';
 import { I18N } from '@/lib/i18n';
+import { redactPii, type PiiType } from '@/lib/redactPii';
 
 export type InputMode = 'text' | 'image';
 
@@ -35,12 +38,19 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
 
 const ALLOWED_IMAGE_EXT_REGEX = /\.(jpe?g|png|webp)$/i;
 const PDF_EXT_REGEX = /\.pdf$/i;
+const TXT_EXT_REGEX = /\.txt$/i;
 const HEIC_EXT_REGEX = /\.(heic|heif)$/i;
 const HWP_EXT_REGEX = /\.(hwp|hwpx)$/i;
 const WORD_EXT_REGEX = /\.(doc|docx)$/i;
 
+const PII_ORDER: readonly PiiType[] = ['rrn', 'phone', 'email', 'passport', 'bank'];
+
 export function isPdfFile(file: File): boolean {
   return file.type === 'application/pdf' || PDF_EXT_REGEX.test(file.name);
+}
+
+function isTxtFile(file: File): boolean {
+  return file.type === 'text/plain' || TXT_EXT_REGEX.test(file.name);
 }
 
 type FileErrorCode =
@@ -108,6 +118,7 @@ export interface InputPanelProps {
   fileInputRef?: RefObject<HTMLInputElement | null>;
   onImageSelect: (file: File) => void;
   onImageRemove: () => void;
+  onTxtFileLoad?: (text: string, fileName: string, piiCount: number) => void;
   disabled?: boolean;
 }
 
@@ -123,6 +134,7 @@ export function InputPanel({
   fileInputRef: externalFileInputRef,
   onImageSelect,
   onImageRemove,
+  onTxtFileLoad,
   disabled = false,
 }: InputPanelProps) {
   const baseId = useId();
@@ -131,6 +143,9 @@ export function InputPanel({
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [fileErrorCode, setFileErrorCode] = useState<FileErrorCode | null>(null);
+  const [showSanitizedPreview, setShowSanitizedPreview] = useState(false);
+
+  const redaction = useMemo(() => redactPii(contractText), [contractText]);
 
   const copy = I18N[uiLang].inputCard;
   const inputTabs: readonly { mode: InputMode; label: string }[] = [
@@ -173,6 +188,21 @@ export function InputPanel({
 
   const processFile = (file: File | undefined) => {
     if (!file || disabled) return;
+
+    if (isTxtFile(file)) {
+      setFileErrorCode(null);
+      void file.text().then((raw) => {
+        const sliced = raw.slice(0, MAX_TEXT_LENGTH);
+        const { totalCount } = redactPii(sliced);
+        if (onTxtFileLoad) {
+          onTxtFileLoad(sliced, file.name, totalCount);
+        } else {
+          onContractTextChange(sliced);
+          onInputModeChange('text');
+        }
+      });
+      return;
+    }
 
     const validationCode = validateUploadFile(file);
     if (validationCode) {
@@ -236,14 +266,68 @@ export function InputPanel({
   const isNearLimit = contractText.length >= MAX_TEXT_LENGTH * 0.9;
   const fileError = fileErrorCode ? copy.errors[fileErrorCode] : null;
   const locale = uiLang === 'en' ? 'en-US' : 'ko-KR';
+  const piiBreakdownText = PII_ORDER.filter((key) => redaction.counts[key] > 0)
+    .map((key) => `${copy.piiLabels[key]} ${redaction.counts[key]}`)
+    .join(', ');
 
   return (
-    <div className="space-y-4">
-      {/* iOS 스타일 입력 방식 세그먼트 탭 */}
+    <div className="space-y-3">
+      {/* 입력창 바로 위 슬림 1줄 개인정보 로컬 마스킹 상태바 (에메랄드 상태 점만 절제 사용) */}
+      <div className="rounded-md border border-zinc-200 bg-zinc-100/80 px-3 py-2 text-xs text-zinc-600">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 shrink-0 rounded-full bg-emerald-500"
+            />
+            {redaction.totalCount > 0 ? (
+              <span className="font-medium text-zinc-900">
+                {copy.piiAutoBadge(redaction.totalCount, piiBreakdownText)}
+              </span>
+            ) : (
+              <span className="truncate sm:whitespace-normal">
+                {copy.maskingWarning}
+              </span>
+            )}
+          </div>
+
+          {redaction.totalCount > 0 ? (
+            <button
+              type="button"
+              aria-expanded={showSanitizedPreview}
+              onClick={() => setShowSanitizedPreview((prev) => !prev)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+            >
+              {showSanitizedPreview ? (
+                <>
+                  <EyeOff className="h-3 w-3" aria-hidden="true" />
+                  <span>{copy.piiPreviewHide}</span>
+                </>
+              ) : (
+                <>
+                  <Eye className="h-3 w-3" aria-hidden="true" />
+                  <span>{copy.piiPreviewShow}</span>
+                </>
+              )}
+            </button>
+          ) : null}
+        </div>
+
+        {showSanitizedPreview && redaction.totalCount > 0 ? (
+          <div className="mt-2 space-y-1.5 border-t border-zinc-200 pt-2">
+            <p className="text-[11px] text-zinc-500">{copy.piiPreviewNote}</p>
+            <pre className="max-h-40 overflow-y-auto rounded-md border border-zinc-200 bg-white p-2.5 font-sans text-xs leading-relaxed whitespace-pre-wrap break-words text-zinc-800">
+              {redaction.sanitizedText}
+            </pre>
+          </div>
+        ) : null}
+      </div>
+
+      {/* shadcn/ui 스타일 세그먼트 입력 모드 탭 */}
       <div
         role="tablist"
         aria-label={copy.inputModeListLabel}
-        className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100/90 p-1"
+        className="grid grid-cols-2 gap-1 rounded-md bg-zinc-100 p-1"
       >
         {inputTabs.map((tab, index) => {
           const isSelected = inputMode === tab.mode;
@@ -265,18 +349,18 @@ export function InputPanel({
               disabled={disabled}
               onClick={() => onInputModeChange(tab.mode)}
               onKeyDown={(e) => handleTabKeyDown(e, index)}
-              className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 sm:gap-2 sm:px-3 sm:text-sm ${
+              className={`flex h-8 items-center justify-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 ${
                 isSelected
-                  ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/70'
-                  : 'text-slate-500 hover:text-slate-800'
+                  ? 'border border-zinc-200/80 bg-white text-zinc-900'
+                  : 'text-zinc-500 hover:text-zinc-900'
               }`}
             >
               {tab.mode === 'text' ? (
-                <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               ) : (
-                <FileUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <FileUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               )}
-              <span className="whitespace-nowrap">{tab.label}</span>
+              <span className="truncate">{tab.label}</span>
             </button>
           );
         })}
@@ -290,7 +374,7 @@ export function InputPanel({
         hidden={inputMode !== 'text'}
       >
         {inputMode === 'text' ? (
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <label htmlFor={textareaId} className="sr-only">
               {copy.textareaLabel}
             </label>
@@ -304,13 +388,13 @@ export function InputPanel({
               disabled={disabled}
               rows={8}
               placeholder={copy.placeholders[category]}
-              className="w-full resize-y rounded-2xl border border-slate-200/90 bg-slate-50/40 px-4 py-3.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition-colors focus-visible:border-indigo-500 focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/20 disabled:cursor-not-allowed disabled:bg-slate-100/70 disabled:text-slate-500"
+              className="block w-full resize-y rounded-md border border-zinc-200 bg-white px-3 py-2.5 text-sm leading-relaxed text-zinc-900 placeholder:text-zinc-400 transition-colors focus-visible:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/10 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-500"
             />
-            <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs">
-              <span className="text-slate-500">{copy.textareaHint}</span>
+            <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-500">
+              <span className="truncate">{copy.textareaHint}</span>
               <span
-                className={`shrink-0 font-medium tabular-nums ${
-                  isNearLimit ? 'text-amber-700' : 'text-slate-400'
+                className={`shrink-0 font-mono tabular-nums ${
+                  isNearLimit ? 'text-amber-600' : 'text-zinc-400'
                 }`}
               >
                 {contractText.length.toLocaleString(locale)} /{' '}
@@ -322,7 +406,7 @@ export function InputPanel({
         ) : null}
       </div>
 
-      {/* 사진 · PDF 업로드 패널 */}
+      {/* 사진 · PDF · TXT 업로드 패널 */}
       <div
         id={imagePanelId}
         role="tabpanel"
@@ -330,11 +414,11 @@ export function InputPanel({
         hidden={inputMode !== 'image'}
       >
         {inputMode === 'image' ? (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*,application/pdf,.pdf"
+              accept="image/*,application/pdf,.pdf,text/plain,.txt"
               disabled={disabled}
               onChange={handleFileChange}
               className="sr-only"
@@ -342,21 +426,16 @@ export function InputPanel({
             />
 
             {imageFile && isPdfFile(imageFile) ? (
-              <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 ring-1 ring-rose-200/80">
-                    <FileText className="h-6 w-6" aria-hidden="true" />
+              <div className="rounded-md border border-zinc-200 bg-zinc-50/70 p-3.5">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-zinc-200 bg-white font-mono text-[10px] font-semibold text-zinc-700">
+                    PDF
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="inline-flex shrink-0 items-center rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-rose-700">
-                        PDF
-                      </span>
-                      <p className="truncate text-sm font-semibold text-slate-900">
-                        {imageFile.name}
-                      </p>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="truncate text-sm font-medium text-zinc-900">
+                      {imageFile.name}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] text-zinc-500">
                       {formatFileSize(imageFile.size)} · {copy.pdfReady}
                     </p>
                   </div>
@@ -365,40 +444,40 @@ export function InputPanel({
                     disabled={disabled}
                     onClick={handleRemoveImage}
                     aria-label={copy.removePdfAria}
-                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-zinc-200 bg-white text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
 
-                <div className="mt-3 flex justify-end border-t border-slate-200/70 pt-3">
+                <div className="mt-3 flex justify-end border-t border-zinc-200 pt-2.5">
                   <button
                     type="button"
                     disabled={disabled}
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex h-8 items-center justify-center rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {copy.changeFileBtn}
                   </button>
                 </div>
               </div>
             ) : imageFile && imagePreviewUrl ? (
-              <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-50/60">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-4 py-3">
+              <div className="overflow-hidden rounded-md border border-zinc-200 bg-zinc-50/70">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-white px-3 py-2.5">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-slate-900">
+                    <p className="truncate text-xs font-medium text-zinc-900">
                       {imageFile.name}
                     </p>
-                    <p className="text-xs text-slate-500">
+                    <p className="font-mono text-[11px] text-zinc-500">
                       {formatFileSize(imageFile.size)}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       disabled={disabled}
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex h-8 items-center justify-center rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {copy.changeFileBtn}
                     </button>
@@ -406,20 +485,20 @@ export function InputPanel({
                       type="button"
                       disabled={disabled}
                       onClick={handleRemoveImage}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 text-xs font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{copy.removeBtn}</span>
                     </button>
                   </div>
                 </div>
-                <div className="flex max-h-80 items-center justify-center p-4">
+                <div className="flex max-h-64 items-center justify-center p-3">
                   {/* blob: 미리보기 URL이므로 기본 img 사용 */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={imagePreviewUrl}
                     alt={copy.previewAlt}
-                    className="max-h-72 w-auto rounded-xl border border-slate-200/80 object-contain shadow-sm"
+                    className="max-h-56 w-auto rounded-sm border border-zinc-200 object-contain"
                   />
                 </div>
               </div>
@@ -429,19 +508,20 @@ export function InputPanel({
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
-                className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-5 py-9 text-center transition-all ${
+                className={`flex flex-col items-center justify-center rounded-md border border-dashed px-4 py-8 text-center transition-colors ${
                   isDragging
-                    ? 'border-indigo-500 bg-indigo-50/50'
-                    : 'border-slate-200 bg-slate-50/50 hover:border-slate-300 hover:bg-slate-50'
+                    ? 'border-zinc-900 bg-zinc-100/70'
+                    : 'border-zinc-300 bg-zinc-50/70 hover:border-zinc-400'
                 }`}
               >
-                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200/80">
-                  <Upload className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <p className="text-sm font-semibold leading-snug text-slate-900">
+                <Upload
+                  className="mb-2 h-5 w-5 text-zinc-400"
+                  aria-hidden="true"
+                />
+                <p className="text-xs font-medium text-zinc-900 sm:text-sm">
                   {copy.dropzoneMain}
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                <p className="mt-1 text-[11px] text-zinc-500">
                   {copy.dropzoneSub}
                 </p>
 
@@ -449,13 +529,13 @@ export function InputPanel({
                   type="button"
                   disabled={disabled}
                   onClick={() => fileInputRef.current?.click()}
-                  className="mt-4 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="mt-3.5 inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <FileUp className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                  <FileUp className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
                   <span>{copy.selectFileBtn}</span>
                 </button>
 
-                <p className="mt-4 inline-flex max-w-full flex-wrap items-center justify-center rounded-full bg-slate-100/90 px-3 py-1 text-[11px] font-medium leading-relaxed text-slate-500">
+                <p className="mt-3 text-[11px] text-zinc-500">
                   {copy.dropzoneChip}
                 </p>
               </div>
@@ -465,7 +545,7 @@ export function InputPanel({
               {fileError ? (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+                  className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{fileError}</span>
@@ -474,12 +554,6 @@ export function InputPanel({
             </div>
           </div>
         ) : null}
-      </div>
-
-      {/* 개인정보 및 전송 안내문 */}
-      <div className="flex items-start gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-500 ring-1 ring-slate-200/60">
-        <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-        <p>{copy.privacyFoot}</p>
       </div>
     </div>
   );

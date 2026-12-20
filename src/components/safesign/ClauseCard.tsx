@@ -1,111 +1,110 @@
-import {
-  AlertOctagon,
-  AlertTriangle,
-  CheckCircle2,
-  HelpCircle,
-  Languages,
-  type LucideIcon,
-} from 'lucide-react';
 import type { AnalyzedClause, RiskLevel, UiLang } from '@/types/contract';
 import { I18N } from '@/lib/i18n';
 import { MessageGenerator } from './MessageGenerator';
 
 interface RiskStyle {
-  icon: LucideIcon;
-  badgeClass: string;
-  accentBorderClass: string;
+  code: 'DANGER' | 'WARNING' | 'SAFE';
+  leftBarClass: string;
+  tagClass: string;
 }
 
 const RISK_STYLE_MAP: Record<RiskLevel, RiskStyle> = {
   HIGH: {
-    icon: AlertOctagon,
-    badgeClass: 'border-rose-200 bg-rose-50 text-rose-700',
-    accentBorderClass: 'border-l-rose-500',
+    code: 'DANGER',
+    leftBarClass: 'border-l-2 border-l-red-600',
+    tagClass: 'border-red-200 bg-red-50 text-red-700',
   },
   MEDIUM: {
-    icon: AlertTriangle,
-    badgeClass: 'border-amber-200 bg-amber-50 text-amber-800',
-    accentBorderClass: 'border-l-amber-500',
+    code: 'WARNING',
+    leftBarClass: 'border-l-2 border-l-amber-500',
+    tagClass: 'border-amber-200 bg-amber-50 text-amber-700',
   },
   LOW: {
-    icon: CheckCircle2,
-    badgeClass: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    accentBorderClass: 'border-l-emerald-500',
+    code: 'SAFE',
+    leftBarClass: 'border-l-2 border-l-zinc-300',
+    tagClass: 'border-zinc-200 bg-zinc-100 text-zinc-600',
   },
 };
 
 export interface ClauseCardProps {
   clause: AnalyzedClause;
+  index: number;
   uiLang: UiLang;
   onNotify: (message: string, variant?: 'success' | 'error') => void;
 }
 
-export function ClauseCard({ clause, uiLang, onNotify }: ClauseCardProps) {
+export function ClauseCard({
+  clause,
+  index,
+  uiLang,
+  onNotify,
+}: ClauseCardProps) {
   const style = RISK_STYLE_MAP[clause.riskLevel];
-  const RiskIcon = style.icon;
   const reportCopy = I18N[uiLang].report;
   const hasMessage = Boolean(
     clause.politeMessage?.trim() || clause.firmMessage?.trim(),
   );
   const translatedQuote = clause.translatedOriginalText?.trim();
+  const itemNumber = String(index + 1).padStart(2, '0');
 
   return (
     <article
-      className={`rounded-2xl border border-slate-200/80 border-l-4 bg-white p-5 shadow-sm transition-shadow hover:shadow-md/40 sm:p-6 ${style.accentBorderClass}`}
+      className={`bg-white px-4 py-4 sm:px-5 sm:py-5 ${style.leftBarClass}`}
     >
-      {/* 배지 영역 */}
+      {/* 상단: 번호 + 위험도 배지 + 조항 제목 */}
       <div className="flex flex-wrap items-center gap-2">
+        <span className="font-mono text-xs font-medium tabular-nums text-zinc-400">
+          {itemNumber}
+        </span>
+
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold ${style.badgeClass}`}
+          className={`inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${style.tagClass}`}
         >
-          <RiskIcon className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{reportCopy.riskLabels[clause.riskLevel]}</span>
+          {uiLang === 'en'
+            ? style.code
+            : `${style.code} · ${reportCopy.riskLabels[clause.riskLevel]}`}
         </span>
 
         {clause.needsReview === true ? (
-          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
-            <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{reportCopy.clause.needsReview}</span>
+          <span className="inline-flex items-center rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] font-medium text-zinc-600">
+            {reportCopy.clause.needsReview}
           </span>
         ) : null}
       </div>
 
-      {/* 조항 제목 */}
-      <h3 className="mt-3 text-base font-bold leading-snug tracking-tight text-slate-900 sm:text-[17px]">
+      <h3 className="mt-2 text-sm font-semibold leading-snug tracking-tight text-zinc-900 sm:text-base">
         {clause.clauseTitle}
       </h3>
 
-      {/* 계약서 원문 인용구 박스 (+ 교차 언어 해석) */}
-      <blockquote className="mt-3.5 rounded-xl border border-slate-100 bg-slate-50 p-3.5 text-sm leading-relaxed text-slate-600">
-        <span className="mb-1.5 block text-[11px] font-semibold tracking-wide text-slate-400">
+      {/* 블록 1: 문제 조항 원문 인용 */}
+      <div className="mt-3">
+        <span className="text-[11px] font-medium text-zinc-500">
           {reportCopy.clause.originalQuoteLabel}
         </span>
-        <p className="whitespace-pre-line">{clause.originalText}</p>
-
-        {translatedQuote ? (
-          <div className="mt-3 border-t border-slate-200/80 pt-2.5">
-            <span className="mb-1 inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600">
-              <Languages className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{reportCopy.clause.translatedQuoteLabel}</span>
-            </span>
-            <p className="whitespace-pre-line text-xs leading-relaxed text-slate-700 sm:text-[13px]">
+        <blockquote className="mt-1 rounded-md border border-zinc-200 bg-zinc-50/70 px-3 py-2.5 text-xs leading-relaxed text-zinc-600 sm:text-[13px]">
+          <p className="whitespace-pre-line">{clause.originalText}</p>
+          {translatedQuote ? (
+            <p className="mt-2 border-t border-zinc-200 pt-2 text-xs leading-relaxed text-zinc-800">
+              <span className="font-medium text-zinc-500">
+                {reportCopy.clause.translatedQuoteLabel}:
+              </span>{' '}
               {translatedQuote}
             </p>
-          </div>
-        ) : null}
-      </blockquote>
+          ) : null}
+        </blockquote>
+      </div>
 
-      {/* 쉬운 말 해설 */}
-      <div className="mt-4">
-        <span className="mb-1 block text-[11px] font-semibold tracking-wide text-indigo-600">
+      {/* 블록 2: 핵심 이유 */}
+      <div className="mt-3">
+        <span className="text-[11px] font-medium text-zinc-500">
           {reportCopy.clause.explanationLabel}
         </span>
-        <p className="text-sm leading-relaxed text-slate-800 sm:text-[15px]">
+        <p className="mt-1 text-sm leading-relaxed text-zinc-800">
           {clause.plainExplanation}
         </p>
       </div>
 
-      {/* 수정 요청 메시지 생성기 (HIGH/MEDIUM 등 메시지가 있을 때만 렌더링) */}
+      {/* 블록 3: 수정 요청 멘트 + 복사 */}
       {hasMessage ? (
         <MessageGenerator
           uiLang={uiLang}

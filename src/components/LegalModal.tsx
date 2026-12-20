@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { Globe, Scale, ShieldCheck, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import type { UiLang } from '@/types/contract';
 import { I18N } from '@/lib/i18n';
 
@@ -79,7 +79,7 @@ function LegalModalDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4 backdrop-blur-[1px]"
       onClick={(event) => {
         if (event.target === event.currentTarget) {
           onClose();
@@ -90,44 +90,34 @@ function LegalModalDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-2xl"
+        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white"
       >
-        {/* 상단 헤더 + 탭 바 */}
-        <div className="shrink-0 border-b border-slate-100 bg-white px-5 pt-5 pb-4 sm:px-6">
+        <div className="shrink-0 border-b border-zinc-200 px-5 pt-4 pb-3.5">
           <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-indigo-300">
-                {activeTab === 'disclaimer' ? (
-                  <Scale className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                )}
-              </div>
-              <div>
-                <h2
-                  id={titleId}
-                  className="text-base font-bold tracking-tight text-slate-900 sm:text-lg"
-                >
-                  {copy.title}
-                </h2>
-                <p className="text-xs text-slate-500">{copy.subtitle}</p>
-              </div>
+            <div>
+              <h2
+                id={titleId}
+                className="text-base font-semibold tracking-tight text-zinc-900"
+              >
+                {copy.title}
+              </h2>
+              <p className="mt-0.5 text-xs text-zinc-500">{copy.subtitle}</p>
             </div>
 
             <button
               type="button"
               onClick={onClose}
               aria-label={copy.closeAria}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
             >
-              <X className="h-5 w-5" aria-hidden="true" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
           <div
             role="tablist"
             aria-label={copy.tablistLabel}
-            className="mt-4 grid grid-cols-1 gap-1 rounded-2xl bg-slate-100 p-1 sm:grid-cols-2"
+            className="mt-3.5 grid grid-cols-1 gap-1 rounded-md bg-zinc-100 p-1 sm:grid-cols-2"
           >
             {modalTabs.map((tab, index) => {
               const isSelected = activeTab === tab.key;
@@ -145,10 +135,10 @@ function LegalModalDialog({
                   tabIndex={isSelected ? 0 : -1}
                   onClick={() => setActiveTab(tab.key)}
                   onKeyDown={(e) => handleTabKeyDown(e, index)}
-                  className={`min-h-[44px] rounded-xl px-3 py-2 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-1 sm:text-[13px] ${
+                  className={`h-8 rounded-sm px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 ${
                     isSelected
-                      ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/70'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'border border-zinc-200/80 bg-white text-zinc-900'
+                      : 'text-zinc-500 hover:text-zinc-900'
                   }`}
                 >
                   {tab.label}
@@ -158,20 +148,19 @@ function LegalModalDialog({
           </div>
         </div>
 
-        {/* 스크롤 가능한 본문 */}
         <div
           id={panelId}
           role="tabpanel"
           aria-labelledby={activeTabId}
-          className="flex-1 overflow-y-auto px-5 py-5 text-sm leading-relaxed text-slate-700 sm:px-6"
+          className="flex-1 overflow-y-auto px-5 py-4 text-sm leading-relaxed text-zinc-700"
         >
           {activeTab === 'disclaimer' ? (
-            <div className="space-y-5">
+            <div className="space-y-3.5">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-sm font-semibold text-zinc-900">
                   {copy.disclaimerHeading}
                 </h3>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-0.5 text-xs text-zinc-500">
                   {copy.disclaimerIntro}
                 </p>
               </div>
@@ -179,24 +168,24 @@ function LegalModalDialog({
               {copy.disclaimerSections.map((section) => (
                 <section
                   key={section.title}
-                  className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4"
+                  className="rounded-md border border-zinc-200 bg-zinc-50/70 p-3.5"
                 >
-                  <h4 className="text-sm font-bold text-slate-900">
+                  <h4 className="text-xs font-semibold text-zinc-900 sm:text-sm">
                     {section.title}
                   </h4>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                  <p className="mt-1 text-xs leading-relaxed text-zinc-600 sm:text-[13px]">
                     {section.body}
                   </p>
                 </section>
               ))}
             </div>
           ) : (
-            <div className="space-y-5">
+            <div className="space-y-3.5">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-sm font-semibold text-zinc-900">
                   {copy.privacyHeading}
                 </h3>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-0.5 text-xs text-zinc-500">
                   {copy.privacyIntro}
                 </p>
               </div>
@@ -204,34 +193,31 @@ function LegalModalDialog({
               {copy.privacySectionsTop.map((section) => (
                 <section
                   key={section.title}
-                  className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4"
+                  className="rounded-md border border-zinc-200 bg-zinc-50/70 p-3.5"
                 >
-                  <h4 className="text-sm font-bold text-slate-900">
+                  <h4 className="text-xs font-semibold text-zinc-900 sm:text-sm">
                     {section.title}
                   </h4>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                  <p className="mt-1 text-xs leading-relaxed text-zinc-600 sm:text-[13px]">
                     {section.body}
                   </p>
                 </section>
               ))}
 
-              <section className="rounded-2xl border border-indigo-200/70 bg-white p-4">
-                <div className="flex items-center gap-2">
-                  <Globe className="h-4 w-4 text-indigo-600" aria-hidden="true" />
-                  <h4 className="text-sm font-bold text-slate-900">
-                    {copy.crossBorderTitle}
-                  </h4>
-                </div>
-                <dl className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-slate-50/50">
+              <section className="rounded-md border border-zinc-200 bg-white p-3.5">
+                <h4 className="text-xs font-semibold text-zinc-900 sm:text-sm">
+                  {copy.crossBorderTitle}
+                </h4>
+                <dl className="mt-2.5 divide-y divide-zinc-200 rounded-md border border-zinc-200 bg-zinc-50/50">
                   {copy.crossBorderRows.map((row) => (
                     <div
                       key={row.label}
-                      className="grid grid-cols-1 gap-1 px-3.5 py-2.5 sm:grid-cols-[155px_1fr] sm:gap-4"
+                      className="grid grid-cols-1 gap-1 px-3 py-2 sm:grid-cols-[150px_1fr] sm:gap-4"
                     >
-                      <dt className="text-xs font-bold text-slate-700">
+                      <dt className="text-xs font-medium text-zinc-900">
                         {row.label}
                       </dt>
-                      <dd className="text-xs leading-relaxed text-slate-600">
+                      <dd className="text-xs leading-relaxed text-zinc-600">
                         {row.value}
                       </dd>
                     </div>
@@ -239,14 +225,14 @@ function LegalModalDialog({
                 </dl>
               </section>
 
-              <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4">
-                <h4 className="text-sm font-bold text-slate-900">
+              <section className="rounded-md border border-zinc-200 bg-zinc-50/70 p-3.5">
+                <h4 className="text-xs font-semibold text-zinc-900 sm:text-sm">
                   {copy.waitlistSectionTitle}{' '}
-                  <span className="font-normal text-slate-500">
+                  <span className="font-normal text-zinc-500">
                     {copy.waitlistSectionTag}
                   </span>
                 </h4>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                <p className="mt-1 text-xs leading-relaxed text-zinc-600 sm:text-[13px]">
                   {copy.waitlistSectionBody}
                 </p>
               </section>
@@ -254,12 +240,11 @@ function LegalModalDialog({
           )}
         </div>
 
-        {/* 하단 닫기 버튼 */}
-        <div className="shrink-0 border-t border-slate-100 bg-white px-5 py-3.5 sm:px-6">
+        <div className="shrink-0 border-t border-zinc-200 bg-zinc-50/70 px-5 py-3">
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+            className="inline-flex h-9 w-full items-center justify-center rounded-md bg-zinc-900 px-4 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
           >
             {copy.confirmBtn}
           </button>

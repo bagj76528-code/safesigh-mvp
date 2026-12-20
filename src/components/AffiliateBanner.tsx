@@ -1,14 +1,7 @@
 'use client';
 
 import type { MouseEvent } from 'react';
-import {
-  ArrowRight,
-  Briefcase,
-  FileText,
-  Home,
-  Laptop,
-  type LucideIcon,
-} from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import type { ContractCategory, OverallStatus, UiLang } from '@/types/contract';
 import { I18N } from '@/lib/i18n';
 
@@ -36,13 +29,6 @@ const AFFILIATE_URLS: Record<
   },
 };
 
-const CATEGORY_ICON_MAP: Record<ContractCategory, LucideIcon> = {
-  LABOR: Briefcase,
-  LEASE: Home,
-  FREELANCE: Laptop,
-  GENERAL: FileText,
-};
-
 const PLACEHOLDER_URL_REGEX = /^https?:\/\/(www\.)?example\.com(\/|$)/i;
 
 function isPlaceholderUrl(url: string): boolean {
@@ -67,7 +53,6 @@ export function AffiliateBanner({
   const affiliateCopy = I18N[uiLang].affiliate;
   const item = affiliateCopy.items[category][tone];
   const url = AFFILIATE_URLS[category][tone];
-  const CategoryIcon = CATEGORY_ICON_MAP[category];
   const isPlaceholder = isPlaceholderUrl(url);
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -97,35 +82,27 @@ export function AffiliateBanner({
         target={isPlaceholder ? undefined : '_blank'}
         rel={isPlaceholder ? undefined : 'noopener noreferrer sponsored'}
         onClick={handleClick}
-        className="group block rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm transition-all hover:border-indigo-300 hover:shadow-md/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:p-5"
+        className="group block rounded-lg border border-zinc-200 bg-white p-4 transition-colors hover:border-zinc-300 hover:bg-zinc-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
       >
-        <div className="flex items-start gap-3.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100 transition-colors group-hover:bg-indigo-100">
-            <CategoryIcon className="h-5 w-5" aria-hidden="true" />
-          </div>
-
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 flex-1">
-            <div className="mb-1.5 flex items-center justify-end">
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-400">
-                {affiliateCopy.badge}
-              </span>
-            </div>
-
-            <h3 className="text-sm font-bold leading-snug tracking-tight text-slate-900 sm:text-base">
+            <span className="text-[11px] font-medium text-zinc-400">
+              {affiliateCopy.badge}
+            </span>
+            <h3 className="mt-0.5 text-sm font-semibold leading-snug text-zinc-900">
               {item.title}
             </h3>
-
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
+            <p className="mt-1 text-xs leading-relaxed text-zinc-500">
               {item.description}
             </p>
+          </div>
 
-            <div className="mt-3.5 inline-flex min-h-[28px] items-center gap-1.5 text-xs font-semibold text-indigo-600 transition-colors group-hover:text-indigo-700 sm:text-sm">
-              <span>{item.cta}</span>
-              <ArrowRight
-                className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
-                aria-hidden="true"
-              />
-            </div>
+          <div className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-zinc-900">
+            <span>{item.cta}</span>
+            <ArrowRight
+              className="h-3.5 w-3.5 text-zinc-500 transition-transform duration-150 group-hover:translate-x-0.5"
+              aria-hidden="true"
+            />
           </div>
         </div>
       </a>
