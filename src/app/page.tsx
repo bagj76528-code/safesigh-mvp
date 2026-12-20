@@ -249,6 +249,9 @@ export default function SafeSignPage() {
   const [inputMode, setInputMode] = useState<InputMode>('text');
   const [contractText, setContractText] = useState('');
   const [activeSampleId, setActiveSampleId] = useState<SampleKey | null>(null);
+  const [loadedTextFileName, setLoadedTextFileName] = useState<string | null>(
+    null,
+  );
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
 
@@ -422,6 +425,7 @@ export default function SafeSignPage() {
       setInputMode('text');
       setContractText(getSampleText(matchedSample, currentLang));
       setActiveSampleId(matchedSample.key);
+      setLoadedTextFileName(null);
       setErrorMessage(null);
     }, 0);
 
@@ -454,6 +458,7 @@ export default function SafeSignPage() {
       setInputMode('text');
       setContractText(getSampleText(sample, uiLang));
       setActiveSampleId(sample.key);
+      setLoadedTextFileName(null);
       setErrorMessage(null);
       inputSectionRef.current?.scrollIntoView({
         behavior: 'smooth',
@@ -467,12 +472,22 @@ export default function SafeSignPage() {
     (text: string, fileName: string, piiCount: number) => {
       setContractText(text);
       setActiveSampleId(null);
+      setLoadedTextFileName(fileName);
       setInputMode('text');
       setErrorMessage(null);
       showToast(dict.inputCard.txtLoadedToast(fileName, piiCount), 'success');
     },
     [dict.inputCard, showToast],
   );
+
+  const handleClearLoadedTextFile = useCallback(() => {
+    setLoadedTextFileName(null);
+    setContractText('');
+    setActiveSampleId(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  }, []);
 
   const handleAnalyze = async (
     overrideText?: string,
@@ -641,6 +656,7 @@ export default function SafeSignPage() {
     }
     setContractText('');
     setActiveSampleId(null);
+    setLoadedTextFileName(null);
     setImageFile(null);
     setImagePreviewUrl(null);
     setJurisdiction('AUTO');
@@ -795,6 +811,8 @@ export default function SafeSignPage() {
                   onImageSelect={handleImageSelect}
                   onImageRemove={handleImageRemove}
                   onTxtFileLoad={handleTxtFileLoad}
+                  loadedTextFileName={loadedTextFileName}
+                  onClearLoadedTextFile={handleClearLoadedTextFile}
                   disabled={isLoading}
                 />
               </div>

@@ -16,6 +16,7 @@ import {
   EyeOff,
   FileText,
   FileUp,
+  Loader2,
   Trash2,
   Upload,
   X,
@@ -39,9 +40,12 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
 const ALLOWED_IMAGE_EXT_REGEX = /\.(jpe?g|png|webp)$/i;
 const PDF_EXT_REGEX = /\.pdf$/i;
 const TXT_EXT_REGEX = /\.txt$/i;
+const DOCX_MIME_TYPE =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const DOCX_EXT_REGEX = /\.docx$/i;
+const LEGACY_DOC_EXT_REGEX = /\.doc$/i;
 const HEIC_EXT_REGEX = /\.(heic|heif)$/i;
 const HWP_EXT_REGEX = /\.(hwp|hwpx)$/i;
-const WORD_EXT_REGEX = /\.(doc|docx)$/i;
 
 const PII_ORDER: readonly PiiType[] = ['rrn', 'phone', 'email', 'passport', 'bank'];
 
@@ -53,9 +57,14 @@ function isTxtFile(file: File): boolean {
   return file.type === 'text/plain' || TXT_EXT_REGEX.test(file.name);
 }
 
+function isDocxFile(file: File): boolean {
+  return file.type === DOCX_MIME_TYPE || DOCX_EXT_REGEX.test(file.name);
+}
+
 type FileErrorCode =
   | 'hwp'
   | 'word'
+  | 'docxParse'
   | 'heic'
   | 'pdfTooLarge'
   | 'unsupported'
@@ -75,13 +84,11 @@ function validateUploadFile(file: File): FileErrorCode | null {
 
   if (isHwp) return 'hwp';
 
-  const isWord =
-    WORD_EXT_REGEX.test(file.name) ||
-    file.type === 'application/msword' ||
-    file.type ===
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const isLegacyDoc =
+    LEGACY_DOC_EXT_REGEX.test(file.name) ||
+    file.type === 'application/msword';
 
-  if (isWord) return 'word';
+  if (isLegacyDoc) return 'word';
 
   const isHeic =
     file.type === 'image/heic' ||
@@ -119,6 +126,8 @@ export interface InputPanelProps {
   onImageSelect: (file: File) => void;
   onImageRemove: () => void;
   onTxtFileLoad?: (text: string, fileName: string, piiCount: number) => void;
+  loadedTextFileName?: string | null;
+  onClearLoadedTextFile?: () => void;
   disabled?: boolean;
 }
 
@@ -135,6 +144,8 @@ export function InputPanel({
   onImageSelect,
   onImageRemove,
   onTxtFileLoad,
+  loadedTextFileName = null,
+  onClearLoadedTextFile,
   disabled = false,
 }: InputPanelProps) {
   const baseId = useId();
@@ -142,6 +153,7 @@ export function InputPanel({
   const fileInputRef = externalFileInputRef ?? internalFileInputRef;
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [isDragging, setIsDragging] = useState(false);
+  const [isExtractingDocx, setIsExtractingDocx] = useState(false);
   const [fileErrorCode, setFileErrorCode] = useState<FileErrorCode | null>(null);
   const [showSanitizedPreview, setShowSanitizedPreview] = useState(false);
 
@@ -187,7 +199,40 @@ export function InputPanel({
   };
 
   const processFile = (file: File | undefined) => {
-    if (!file || disabled) return;
+    if (!file || disabled || isExtractingDocx) return;
+
+    if (isDocxFile(file)) {
+      setFileErrorCode(null);
+      setIsExtractingDocx(true);
+      void (async () => {
+        try {
+          const mammothModule = await import('mammoth');
+          const mammoth = mammothModule.default ?? mammothModule;
+          const arrayBuffer = await file.arrayBuffer();
+          const result = await mammoth.extractRawText({ arrayBuffer });
+          const extracted = result.value.trim();
+
+          if (!extracted) {
+            setFileErrorCode('docxParse');
+            return;
+          }
+
+          const sliced = extracted.slice(0, MAX_TEXT_LENGTH);
+          const { totalCount } = redactPii(sliced);
+          if (onTxtFileLoad) {
+            onTxtFileLoad(sliced, file.name, totalCount);
+          } else {
+            onContractTextChange(sliced);
+            onInputModeChange('text');
+          }
+        } catch {
+          setFileErrorCode('docxParse');
+        } finally {
+          setIsExtractingDocx(false);
+        }
+      })();
+      return;
+    }
 
     if (isTxtFile(file)) {
       setFileErrorCode(null);
@@ -375,6 +420,33 @@ export function InputPanel({
       >
         {inputMode === 'text' ? (
           <div className="space-y-1.5">
+            {loadedTextFileName ? (
+              <div className="flex items-center justify-between gap-2 rounded-md border border-zinc-200 bg-zinc-50/80 px-3 py-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="inline-flex shrink-0 items-center rounded-sm border border-zinc-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-700">
+                    {DOCX_EXT_REGEX.test(loadedTextFileName) ? 'DOCX' : 'TXT'}
+                  </span>
+                  <span className="truncate text-xs font-medium text-zinc-900">
+                    {loadedTextFileName}
+                  </span>
+                  <span className="shrink-0 font-mono text-[10px] text-zinc-500">
+                    · {copy.extractedFileBadge}
+                  </span>
+                </div>
+                {onClearLoadedTextFile ? (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={onClearLoadedTextFile}
+                    aria-label={copy.removeExtractedFileAria}
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-200/70 hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
             <label htmlFor={textareaId} className="sr-only">
               {copy.textareaLabel}
             </label>
@@ -418,8 +490,8 @@ export function InputPanel({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*,application/pdf,.pdf,text/plain,.txt"
-              disabled={disabled}
+              accept="image/*,application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,.txt"
+              disabled={disabled || isExtractingDocx}
               onChange={handleFileChange}
               className="sr-only"
               aria-label={copy.selectFileBtn}
@@ -527,12 +599,21 @@ export function InputPanel({
 
                 <button
                   type="button"
-                  disabled={disabled}
+                  disabled={disabled || isExtractingDocx}
                   onClick={() => fileInputRef.current?.click()}
                   className="mt-3.5 inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <FileUp className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
-                  <span>{copy.selectFileBtn}</span>
+                  {isExtractingDocx ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-500" aria-hidden="true" />
+                      <span>{copy.docxExtracting}</span>
+                    </>
+                  ) : (
+                    <>
+                      <FileUp className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+                      <span>{copy.selectFileBtn}</span>
+                    </>
+                  )}
                 </button>
 
                 <p className="mt-3 text-[11px] text-zinc-500">

@@ -74,6 +74,9 @@ export interface UiDictionary {
     dropzoneSub: string;
     selectFileBtn: string;
     dropzoneChip: string;
+    docxExtracting: string;
+    extractedFileBadge: string;
+    removeExtractedFileAria: string;
     pdfReady: string;
     changeFileBtn: string;
     removeBtn: string;
@@ -83,6 +86,7 @@ export interface UiDictionary {
     errors: {
       hwp: string;
       word: string;
+      docxParse: string;
       heic: string;
       pdfTooLarge: string;
       unsupported: string;
@@ -308,7 +312,7 @@ export const I18N: Record<UiLang, UiDictionary> = {
           : `${fileName} 텍스트를 불러왔습니다.`,
       inputModeListLabel: '입력 방식 선택',
       tabText: '텍스트 붙여넣기',
-      tabFile: '사진 · PDF 업로드',
+      tabFile: '사진 · PDF · DOCX',
       textareaLabel: '계약서 텍스트 입력',
       textareaHint: '계약서 전체 또는 걱정되는 조항만 붙여넣어도 돼요.',
       charUnit: '자',
@@ -322,11 +326,14 @@ export const I18N: Record<UiLang, UiDictionary> = {
         GENERAL:
           '예) 회사는 사전 고지 없이 약관을 변경할 수 있으며, 결제 후 어떠한 경우에도 환불되지 않는다...\n\n검토하고 싶은 계약서나 이용약관 내용을 그대로 붙여넣어 주세요.',
       },
-      dropzoneMain: '계약서 사진(JPG/PNG) 또는 PDF 파일 업로드',
-      dropzoneSub: 'PDF 최대 3MB · 서명 전 초안 권장',
-      selectFileBtn: '사진 · PDF 선택하기',
+      dropzoneMain: '계약서 사진(JPG/PNG) · PDF · Word(.docx) 업로드',
+      dropzoneSub: 'PDF 최대 3MB · DOCX 브라우저 자동 추출 · 서명 전 초안 권장',
+      selectFileBtn: '사진 · PDF · DOCX 선택',
       dropzoneChip:
-        "한글(.hwp) 파일은 'PDF로 저장' 후 업로드해 주세요 · Word(.docx) 지원 예정",
+        '.doc · .hwp 파일은 워드(.docx)나 PDF로 저장 후 업로드해 주세요',
+      docxExtracting: '워드(.docx) 텍스트 추출 중...',
+      extractedFileBadge: '추출됨',
+      removeExtractedFileAria: '불러온 파일 표시 지우기',
       pdfReady: '분석 준비 완료',
       changeFileBtn: '다른 파일 선택',
       removeBtn: '삭제',
@@ -335,12 +342,15 @@ export const I18N: Record<UiLang, UiDictionary> = {
       privacyFoot:
         '사진과 텍스트는 분석을 위해 AI 모델로 전송되며 서비스 서버에는 저장되지 않습니다. 주민등록번호·계좌번호 등은 가려서 올려 주세요.',
       errors: {
-        hwp: "한글(.hwp) 파일은 직접 분석할 수 없습니다. 문서에서 'PDF로 저장' 후 업로드하거나 본문을 복사해 붙여넣어 주세요.",
-        word: "Word(.docx) 파일 업로드는 추후 지원 예정입니다. 지금은 'PDF로 저장' 후 업로드하거나 텍스트를 복사해 붙여넣어 주세요.",
+        hwp: '.doc 또는 .hwp 파일은 지원하지 않습니다. 워드(.docx)나 PDF로 저장 후 업로드해 주세요.',
+        word: '.doc 또는 .hwp 파일은 지원하지 않습니다. 워드(.docx)나 PDF로 저장 후 업로드해 주세요.',
+        docxParse:
+          '워드(.docx) 파일에서 텍스트를 읽을 수 없습니다. 내용을 직접 복사해 붙여넣거나 PDF로 저장 후 올려주세요.',
         heic: 'HEIC 형식은 바로 분석할 수 없어요. JPG나 PNG로 바꿔서 올려 주세요.',
         pdfTooLarge:
           'PDF 파일은 3MB 이하만 분석할 수 있습니다. 용량이 크다면 텍스트를 복사해 붙여넣어 주세요.',
-        unsupported: '이미지(JPG/PNG) 또는 PDF 파일만 업로드할 수 있습니다.',
+        unsupported:
+          '이미지(JPG/PNG/WEBP), PDF, Word(.docx), TXT 파일만 업로드할 수 있습니다.',
         imageTooLarge:
           '이미지 파일 크기가 20MB를 초과했어요. 20MB 이하의 이미지를 올려 주세요.',
         missingFile: '분석할 계약서 사진 또는 PDF 파일을 선택해 주세요.',
@@ -754,7 +764,7 @@ export const I18N: Record<UiLang, UiDictionary> = {
           : `Loaded text from ${fileName}.`,
       inputModeListLabel: 'Input Mode',
       tabText: 'Paste Text',
-      tabFile: 'Photo · PDF Upload',
+      tabFile: 'Photo · PDF · DOCX',
       textareaLabel: 'Contract text input',
       textareaHint:
         'Paste the full agreement or just the clauses you want to double-check.',
@@ -769,11 +779,15 @@ export const I18N: Record<UiLang, UiDictionary> = {
         GENERAL:
           'e.g. Provider may modify terms unilaterally without notice and disclaims all liability to the maximum extent...\n\nPaste any contract or Terms of Service text here.',
       },
-      dropzoneMain: 'Upload Contract Photo (JPG/PNG) or PDF',
-      dropzoneSub: 'PDF up to 3MB · Unsigned draft recommended',
-      selectFileBtn: 'Choose Photo or PDF',
+      dropzoneMain: 'Upload Contract Photo (JPG/PNG), PDF, or DOCX',
+      dropzoneSub:
+        'Supports PDF (up to 3MB), DOCX (browser text extraction) · Unsigned draft recommended',
+      selectFileBtn: 'Choose Photo, PDF, or DOCX',
       dropzoneChip:
-        "Save .hwp files as PDF before uploading · Word (.docx) support coming soon",
+        'Save legacy .doc or .hwp files as .docx or PDF before uploading',
+      docxExtracting: 'Extracting text from .docx...',
+      extractedFileBadge: 'Extracted',
+      removeExtractedFileAria: 'Clear loaded document indicator',
       pdfReady: 'Ready to scan',
       changeFileBtn: 'Change file',
       removeBtn: 'Remove',
@@ -782,12 +796,15 @@ export const I18N: Record<UiLang, UiDictionary> = {
       privacyFoot:
         'Photos, PDFs, and text are sent to an external AI model for analysis and are never stored on our servers. Please mask personal IDs and bank details.',
       errors: {
-        hwp: "Korean HWP (.hwp) files cannot be analyzed directly. Please export as PDF ('Save as PDF') or copy-paste the text.",
-        word: "Word (.docx) upload is coming soon. Please save the document as a PDF or copy-paste the text for now.",
+        hwp: 'Legacy .doc or .hwp files are not supported. Please save as .docx or PDF and try again.',
+        word: 'Legacy .doc or .hwp files are not supported. Please save as .docx or PDF and try again.',
+        docxParse:
+          'Could not extract text from this .docx file. Please paste the text directly or upload as PDF.',
         heic: 'HEIC images cannot be opened directly in this browser. Please convert to JPG/PNG or upload a screenshot.',
         pdfTooLarge:
           'PDF files must be 3MB or smaller. If your PDF is larger, please copy-paste the contract text instead.',
-        unsupported: 'Only image (JPG/PNG/WEBP) or PDF files are supported.',
+        unsupported:
+          'Only image (JPG/PNG/WEBP), PDF, DOCX, or TXT files are supported.',
         imageTooLarge:
           'Image file exceeds 20MB. Please upload an image under 20MB.',
         missingFile: 'Please select a contract photo or PDF file to analyze.',
