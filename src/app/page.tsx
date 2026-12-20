@@ -11,10 +11,10 @@ import {
   AlertCircle,
   Check,
   ExternalLink,
-  FileCheck2,
   Loader2,
   Lock,
 } from 'lucide-react';
+import { AnimatePresence } from 'framer-motion';
 import {
   JURISDICTION_OPTIONS,
   type AnalyzeRequest,
@@ -32,8 +32,10 @@ import {
   type AnalyticsLimitScope,
 } from '@/lib/analytics';
 import { resizeImageToBase64 } from '@/utils/imageResize';
+import { SafeSignLogo } from '@/components/SafeSignLogo';
 import { AffiliateBanner } from '@/components/AffiliateBanner';
 import { LegalModal, type LegalModalTab } from '@/components/LegalModal';
+import { EditorialEntryScreen } from '@/components/safesign/EditorialEntryScreen';
 import {
   CategoryTabs,
   getCategoryTabId,
@@ -98,6 +100,21 @@ function getUiLangSnapshot(): UiLang {
 
 function getServerUiLangSnapshot(): UiLang {
   return 'ko';
+}
+
+function subscribeNoop(): () => void {
+  return () => {};
+}
+
+function getHasSampleQuerySnapshot(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    findSampleByKey(new URLSearchParams(window.location.search).get('sample')),
+  );
+}
+
+function getServerHasSampleQuerySnapshot(): boolean {
+  return false;
 }
 
 function persistUiLang(nextLang: UiLang): void {
@@ -215,8 +232,16 @@ export default function SafeSignPage() {
     getUiLangSnapshot,
     getServerUiLangSnapshot,
   );
+  const hasSampleQuery = useSyncExternalStore(
+    subscribeNoop,
+    getHasSampleQuerySnapshot,
+    getServerHasSampleQuerySnapshot,
+  );
   const dict = I18N[uiLang];
   const feedbackFormUrl = BETA_FEEDBACK_FORM_URLS[uiLang];
+
+  const [entryDismissed, setEntryDismissed] = useState(false);
+  const showEntryScreen = !entryDismissed && !hasSampleQuery;
 
   const [category, setCategory] = useState<ContractCategory>('LABOR');
   const [jurisdiction, setJurisdiction] = useState<JurisdictionOption>('AUTO');
@@ -604,16 +629,37 @@ export default function SafeSignPage() {
     dict.inputCard.loadingSteps[loadingStepIndex] ??
     dict.inputCard.loadingSteps[0];
 
+  const handleEntryStart = useCallback(() => {
+    setEntryDismissed(true);
+  }, []);
+
+  const handleEntryTrySample = useCallback(() => {
+    setEntryDismissed(true);
+    setSampleModal({ isOpen: true, sampleKey: 'labor' });
+  }, []);
+
   return (
     <div className="flex min-h-screen flex-col bg-[#FAFAFA] font-sans text-zinc-900">
+      {/* 에디토리얼 시네마틱 입구 화면 (?sample=... 접속 시 자동 건너뜀) */}
+      <AnimatePresence>
+        {showEntryScreen ? (
+          <EditorialEntryScreen
+            uiLang={uiLang}
+            onLanguageChange={handleLanguageChange}
+            onStart={handleEntryStart}
+            onTrySample={handleEntryTrySample}
+          />
+        ) : null}
+      </AnimatePresence>
+
       {/* 얇은 고정 헤더 (h-14 bg-white border-b border-zinc-200) */}
       <header className="sticky top-0 z-20 h-14 border-b border-zinc-200 bg-white">
         <div className="mx-auto flex h-full w-full max-w-7xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-2">
-            <FileCheck2
-              className="h-4 w-4 text-zinc-900"
-              strokeWidth={1.75}
-              aria-hidden="true"
+            <SafeSignLogo
+              className="h-5 w-5 text-zinc-900"
+              accentColor="#0E2A8A"
+              strokeWidth={3.4}
             />
             <h1 className="text-[15px] font-semibold tracking-tight text-zinc-900">
               SafeSign
