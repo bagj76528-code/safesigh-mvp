@@ -244,7 +244,7 @@ function LegalModalDialog({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-9 w-full items-center justify-center rounded-md bg-zinc-900 px-4 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+            className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#1B365D] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#152B4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D]"
           >
             {copy.confirmBtn}
           </button>

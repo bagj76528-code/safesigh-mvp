@@ -260,10 +260,10 @@ function SamplePickerModalContent({
                   aria-selected={isSelected}
                   aria-controls={previewPanelId}
                   onClick={() => handleSelectCategory(sample)}
-                  className={`h-9 rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 ${
+                  className={`h-9 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] ${
                     isSelected
-                      ? 'border-zinc-900 bg-zinc-900 text-white'
-                      : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900'
+                      ? 'border-[#1B365D] bg-[#1B365D] text-white'
+                      : 'border-neutral-200 bg-white text-neutral-700 hover:bg-[#FAF9F6] hover:text-[#141413]'
                   }`}
                 >
                   {isEn ? sample.labelEn : sample.labelKo}
@@ -283,8 +283,7 @@ function SamplePickerModalContent({
                   ? 'Sample Draft (Isolated from main editor)'
                   : '체험용 샘플 계약서 (실제 입력창과 분리됨)'}
               </span>
-              <span className="font-mono text-zinc-500">
-                {selectedSample.code} ·{' '}
+              <span className="text-neutral-500">
                 {isEn ? selectedSample.labelEn : selectedSample.labelKo}
               </span>
             </div>
@@ -319,7 +318,7 @@ function SamplePickerModalContent({
             type="button"
             disabled={isLoading}
             onClick={() => onAnalyzeSample(sampleText, selectedSample)}
-            className="inline-flex h-9 w-full items-center justify-center rounded-md bg-zinc-900 px-4 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+            className="inline-flex h-9 w-full items-center justify-center rounded-lg bg-[#1B365D] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#152B4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
             {isEn ? 'Analyze This Sample' : '이 샘플로 분석하기'}
           </button>

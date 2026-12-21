@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ImageResponse } from 'next/og';
 
-export const alt = 'SafeSign — Contract Risk Intelligence';
+export const alt = 'SafeSign — 서명 전 계약서 독소조항 검토';
 export const size = {
   width: 1200,
   height: 630,
@@ -10,13 +10,13 @@ export const size = {
 export const contentType = 'image/png';
 
 const COPY = {
-  badge: 'CONTRACT RISK INTELLIGENCE',
+  badge: '서명 전 계약서 독소조항 검토',
   titleLine1: '사인하기 전에, 3초만.',
   titleLine2: '계약서 독소조항 진단',
   subtitle: '알바 · 원룸 · 프리랜서 계약서 위험 분석과 정중한 수정 요청 멘트까지',
-  pillHigh: 'DANGER 위험 감지',
-  pillMedium: 'WARNING 주의 확인',
-  pillLow: 'LOCAL MASKING ON',
+  pillHigh: '위험 조항 감지',
+  pillMedium: '주의 조항 확인',
+  pillLow: '로컬 마스킹 보호',
 };
 
 async function loadKoreanFont(text: string): Promise<ArrayBuffer | null> {
@@ -89,7 +89,7 @@ export default async function Image() {
               borderRadius: '6px',
               backgroundColor: '#FFFFFF',
               border: '1.5px solid #141413',
-              color: '#0E2A8A',
+              color: '#1B365D',
               fontSize: '18px',
               letterSpacing: '0.08em',
               marginBottom: '28px',
@@ -109,7 +109,7 @@ export default async function Image() {
             }}
           >
             <span>{COPY.titleLine1}</span>
-            <span style={{ color: '#0E2A8A' }}>{COPY.titleLine2}</span>
+            <span style={{ color: '#1B365D' }}>{COPY.titleLine2}</span>
           </div>
 
           <div

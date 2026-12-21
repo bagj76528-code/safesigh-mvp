@@ -52,28 +52,28 @@ export function EditorialEntryScreen({
         <rect width="100%" height="100%" filter="url(#safesign-paper-noise)" />
       </svg>
 
-      {/* 상단 1px 에디토리얼 프레임 라인 */}
-      <header className="relative z-10 border-b border-[#141413]/15">
+      {/* 상단 1px 미니멀 헤더 */}
+      <header className="relative z-10 border-b border-[#141413]/10">
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-5 sm:px-8">
           <div className="flex items-center gap-2">
             <SafeSignLogo variant="mark" className="h-5 w-5" priority />
-            <span className="font-mono text-xs font-semibold tracking-[0.16em] text-[#141413]">
-              SAFESIGN™
+            <span className="text-sm font-semibold tracking-tight text-[#141413]">
+              SafeSign
             </span>
           </div>
 
           <div
             role="group"
             aria-label="Language selection"
-            className="flex items-center gap-1.5 font-mono text-xs"
+            className="flex items-center gap-1.5 text-xs font-medium"
           >
             <button
               type="button"
               aria-pressed={uiLang === 'ko'}
               onClick={() => onLanguageChange('ko')}
-              className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E2A8A] ${
+              className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] ${
                 uiLang === 'ko'
-                  ? 'font-semibold text-[#141413]'
+                  ? 'font-semibold text-[#1B365D]'
                   : 'text-[#141413]/40 hover:text-[#141413]/80'
               }`}
             >
@@ -86,9 +86,9 @@ export function EditorialEntryScreen({
               type="button"
               aria-pressed={uiLang === 'en'}
               onClick={() => onLanguageChange('en')}
-              className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E2A8A] ${
+              className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] ${
                 uiLang === 'en'
-                  ? 'font-semibold text-[#141413]'
+                  ? 'font-semibold text-[#1B365D]'
                   : 'text-[#141413]/40 hover:text-[#141413]/80'
               }`}
             >
@@ -164,12 +164,12 @@ export function EditorialEntryScreen({
             />
           </span>
 
-          <span className="inline-flex shrink-0 items-center rounded-sm border border-[#DC2626]/30 bg-[#DC2626]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-[#DC2626]">
-            DANGER
+          <span className="inline-flex shrink-0 items-center rounded-sm bg-[#DC2626]/10 px-1.5 py-0.5 text-[11px] font-semibold text-[#DC2626]">
+            {isEn ? 'Risk' : '위험'}
           </span>
         </motion.div>
 
-        {/* 4) Obsidian Ink(#141413) CTA + 샘플 보조 버튼 */}
+        {/* 4) 딥 잉크 네이비(#1B365D) CTA + 샘플 보조 버튼 */}
         <motion.div
           initial={{ y: 14, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
@@ -179,7 +179,7 @@ export function EditorialEntryScreen({
           <button
             type="button"
             onClick={onStart}
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-md bg-[#141413] px-5 text-sm font-medium text-[#F5F3EE] transition-colors hover:bg-[#27272A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E2A8A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F5F3EE] sm:w-auto"
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#1B365D] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#152B4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F5F3EE] sm:w-auto"
           >
             <span>
               {isEn ? 'Start Contract Review' : '계약서 분석 시작하기'}
@@ -190,16 +190,16 @@ export function EditorialEntryScreen({
           <button
             type="button"
             onClick={onTrySample}
-            className="inline-flex h-11 w-full items-center justify-center rounded-md border border-[#141413]/25 bg-white/80 px-4 text-sm font-medium text-[#141413] transition-colors hover:border-[#0E2A8A] hover:bg-white hover:text-[#0E2A8A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E2A8A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F5F3EE] sm:w-auto"
+            className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-[#141413]/15 bg-white/85 px-4 text-sm font-medium text-[#141413] transition-colors hover:border-[#1B365D] hover:bg-white hover:text-[#1B365D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F5F3EE] sm:w-auto"
           >
             {isEn ? 'Try with Sample' : '샘플로 바로 체험하기'}
           </button>
         </motion.div>
       </div>
 
-      {/* 하단 1px 미니멀 메타 라인 */}
-      <footer className="relative z-10 border-t border-[#141413]/15">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-5 py-3 font-mono text-[11px] text-[#141413]/55 sm:px-8">
+      {/* 하단 1px 미니멀 안내 라인 */}
+      <footer className="relative z-10 border-t border-[#141413]/10">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs text-[#141413]/55 sm:px-8">
           <span className="inline-flex items-center gap-2">
             <span
               aria-hidden="true"
@@ -207,11 +207,15 @@ export function EditorialEntryScreen({
             />
             <span>
               {isEn
-                ? 'LOCAL PII MASKING · NO SERVER STORAGE'
+                ? 'Local PII masking · Never stored on servers'
                 : '브라우저 로컬 마스킹 · 서버 저장 없음'}
             </span>
           </span>
-          <span>v0.5 · CONTRACT RISK INTELLIGENCE</span>
+          <span>
+            {isEn
+              ? 'AI reading aid · Not legal advice'
+              : 'AI 계약서 읽기 도우미 · 법률 자문 아님'}
+          </span>
         </div>
       </footer>
     </motion.div>

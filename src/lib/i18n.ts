@@ -237,32 +237,32 @@ export const I18N: Record<UiLang, UiDictionary> = {
     brandSub: '세이프사인',
     subtitle: '서명 전 10초, 계약서 독소조항 AI 스캐너',
     hero: {
-      badge: 'REVIEW SPECIFICATION',
+      badge: '',
       subtitle:
-        '단순 번역기가 아닙니다. 계약서 속 독소조항을 찾아내고, 기분 상하지 않는 수정 요청 멘트까지 3초 만에 써드립니다.',
-      tocHeading: 'REVIEW CHECKLIST',
-      tocTitle: '서명 전 SafeSign이 점검하는 3가지 기준',
+        '단순 번역이 아니라, 불리한 조항을 짚어내고 기분 상하지 않는 수정 요청 멘트까지 바로 써드려요.',
+      tocHeading: '',
+      tocTitle: '서명 전, 이런 것들을 짚어드려요',
       tocDescription:
-        '계약서를 붙여넣거나 사진·PDF를 올리면 아래 3가지 구조로 검토 리포트가 생성됩니다.',
-      stepsLabel: 'SafeSign 점검 기준',
+        '계약서를 붙여넣거나 사진·PDF·워드를 올리면 아래 순서로 정리해 드려요.',
+      stepsLabel: '서명 전 점검 기준',
       steps: [
         {
           step: '01',
-          title: '독소조항 및 회색지대 탐지',
+          title: '독소조항과 애매한 회색지대 구분',
           detail:
-            '위법 소지가 큰 DANGER 조항과 합법이지만 실무적으로 불리한 WARNING 조항을 원문 인용과 함께 분류합니다.',
+            '법 위반 소지가 큰 위험 조항과 실무에서 불리할 수 있는 주의 조항을 원문과 함께 나눠서 보여드려요.',
         },
         {
           step: '02',
-          title: '법령·관행 키워드 대조',
+          title: '법령·관행 기준 핵심 해설',
           detail:
-            '한국(KR)·미국(US)·영국(UK) 기준에 맞춰 최저임금, 보증금, IP 귀속, 자동 갱신 등 핵심 리스크를 1~2줄로 풀이합니다.',
+            '한국·미국·영국 기준에 맞춰 임금, 보증금, 저작권, 자동 갱신 같은 핵심 쟁점을 쉬운 말 1~2줄로 풀이해 드려요.',
         },
         {
           step: '03',
-          title: '바로 보내는 수정 요청 멘트',
+          title: '바로 보낼 수 있는 수정 요청 멘트',
           detail:
-            '상대방의 반발을 줄이는 정중한 톤과 기준을 분명히 하는 단호한 톤 2가지를 작성해 원클릭으로 복사할 수 있습니다.',
+            '상대방 기분을 상하지 않게 묻는 정중한 톤과 기준을 분명히 하는 단호한 톤 중 골라 바로 복사해 보세요.',
         },
       ],
     },
@@ -383,7 +383,7 @@ export const I18N: Record<UiLang, UiDictionary> = {
     report: {
       sectionLabel: '계약서 분석 리포트',
       guideSectionLabel: '분석 안내',
-      sampleBadge: 'SAMPLE · 샘플 체험 결과입니다',
+      sampleBadge: '샘플 체험 결과',
       sampleSub: '실제 계약서를 입력하면 맞춤 분석을 받을 수 있어요',
       frameworkBadgePrefix: '적용 기준',
       overallHeading: '종합 진단 리포트',
@@ -457,10 +457,10 @@ export const I18N: Record<UiLang, UiDictionary> = {
       },
       pricing: {
         sectionLabel: '정식 버전 플랜 안내',
-        badge: '정식 오픈 예정 플랜',
-        title: 'PDF 정리본과 변경점 대조 도구가 필요하신가요?',
+        badge: '정식 오픈 예정',
+        title: 'PDF 정리본과 변경점 대조가 필요하신가요?',
         subtitle:
-          '내 상황에 맞는 플랜을 선택해 두시면 정식 오픈 시 얼리버드 혜택을 가장 먼저 보내드려요.',
+          '필요한 플랜을 선택해 두시면 정식 오픈 시 얼리버드 혜택을 가장 먼저 보내드려요.',
         freelanceBadge: '프리랜서 추천',
         defaultBadge: '수정본 재검토 추천',
         ctaBtn: '이 플랜 오픈 알림 받기',
@@ -534,7 +534,7 @@ export const I18N: Record<UiLang, UiDictionary> = {
     },
     feedback: {
       sectionLabel: '30초 피드백 설문',
-      badge: '30초 피드백 · 익명 설문',
+      badge: '익명 피드백',
       title: '분석이 부정확하거나 아쉬운 부분이 있었나요?',
       description: '30초 피드백을 남겨주시면 바로 개선하겠습니다.',
       ctaBtn: '피드백 남기기',
@@ -689,30 +689,30 @@ export const I18N: Record<UiLang, UiDictionary> = {
     brandSub: 'AI Scanner',
     subtitle: '10-second AI contract red-flag & gray-area scanner',
     hero: {
-      badge: 'REVIEW SPECIFICATION',
+      badge: '',
       subtitle:
         'Not a plain translator. Spot risky contract clauses and get polite pushback messages in seconds.',
-      tocHeading: 'REVIEW CHECKLIST',
-      tocTitle: '3 Things SafeSign Checks Before You Sign',
+      tocHeading: '',
+      tocTitle: 'What SafeSign checks before you sign',
       tocDescription:
-        'Paste clauses or upload a photo/PDF on the left to generate a structured review report here.',
-      stepsLabel: 'SafeSign review criteria',
+        'Paste clauses or upload a photo, PDF, or Word file to get a clear review right here.',
+      stepsLabel: 'What SafeSign checks',
       steps: [
         {
           step: '01',
-          title: 'Red-Flag & Gray-Area Detection',
+          title: 'Red flags & gray areas separated',
           detail:
-            'Separates unenforceable DANGER clauses from legal-but-unfair WARNING gray areas with exact verbatim quotes.',
+            'Distinguishes high-risk clauses from legal-but-unfair terms alongside exact verbatim quotes.',
         },
         {
           step: '02',
-          title: 'Statutory & Market Keywords',
+          title: 'Plain-language legal & market context',
           detail:
-            'Checks KR, US, and UK norms—wages, security deposits, IP ownership, non-competes, and auto-renewals—in plain language.',
+            'Checks KR, US, and UK norms—pay, deposits, IP ownership, non-competes, and auto-renewals—in 1–2 plain sentences.',
         },
         {
           step: '03',
-          title: 'Ready-to-Send Pushback Replies',
+          title: 'Ready-to-send negotiation replies',
           detail:
             'Drafts both Polite and Firm messages you can copy in one click and send straight to a landlord, employer, or client.',
         },
@@ -840,7 +840,7 @@ export const I18N: Record<UiLang, UiDictionary> = {
     report: {
       sectionLabel: 'Contract Analysis Report',
       guideSectionLabel: 'Analysis Notice',
-      sampleBadge: 'SAMPLE · Preview Result',
+      sampleBadge: 'Sample Preview',
       sampleSub: 'Upload or paste your own contract for a custom scan',
       frameworkBadgePrefix: 'Framework',
       overallHeading: 'Summary Report',
@@ -914,10 +914,10 @@ export const I18N: Record<UiLang, UiDictionary> = {
       },
       pricing: {
         sectionLabel: 'Upcoming Plans',
-        badge: 'UPCOMING PLANS',
-        title: 'Need PDF checkpoint summaries & revision diff tools?',
+        badge: 'Coming soon',
+        title: 'Need PDF summaries & revision diff tools?',
         subtitle:
-          'Pick the plan that fits your workflow to get early-bird access when paid tools launch.',
+          'Pick the plan that fits your workflow to get early-bird access at launch.',
         freelanceBadge: 'Best for Freelancers',
         defaultBadge: 'Best for Revisions',
         ctaBtn: 'Notify Me on Launch',
@@ -993,7 +993,7 @@ export const I18N: Record<UiLang, UiDictionary> = {
     },
     feedback: {
       sectionLabel: '30-Second Feedback',
-      badge: '30-SEC FEEDBACK · Anonymous',
+      badge: 'Anonymous feedback',
       title: 'Found something inaccurate or confusing?',
       description: 'Drop a 30-second note so I can fix it.',
       ctaBtn: 'Leave Feedback',

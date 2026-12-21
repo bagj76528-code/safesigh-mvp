@@ -1,8 +1,10 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fafafa;
-  --foreground: #18181b;
+  --background: #ffffff;
+  --surface: #faf9f6;
+  --foreground: #141413;
+  --brand-navy: #1b365d;
 }
 
 @theme inline {
@@ -11,8 +13,6 @@
   --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont,
     "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic",
     "Segoe UI", Roboto, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo,
-    Monaco, Consolas, monospace;
 }
 
 body {

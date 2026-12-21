@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { Inter } from 'next/font/google';
 import { Analytics } from '@vercel/analytics/react';
 import './globals.css';
 
@@ -10,15 +10,8 @@ const inter = Inter({
   display: 'swap',
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-jetbrains-mono',
-  display: 'swap',
-});
-
 export const viewport: Viewport = {
-  themeColor: '#F5F3EE',
+  themeColor: '#FAF9F6',
 };
 
 export const metadata: Metadata = {
@@ -29,11 +22,11 @@ export const metadata: Metadata = {
         ? `https://${process.env.VERCEL_URL}`
         : 'http://localhost:3000',
   ),
-  title: 'SafeSign — Contract Risk Intelligence',
+  title: 'SafeSign — 서명 전 계약서 독소조항 검토',
   description:
     '사인하기 전에 3초만. 계약서 속 독소조항과 정중한 수정 요청 멘트를 바로 확인하세요.',
   openGraph: {
-    title: 'SafeSign — Contract Risk Intelligence',
+    title: 'SafeSign — 서명 전 계약서 독소조항 검토',
     description:
       '사인하기 전에 3초만. 계약서 속 독소조항과 정중한 수정 요청 멘트를 바로 확인하세요.',
     type: 'website',
@@ -47,11 +40,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html
-      lang="ko"
-      className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full bg-[#FAFAFA] text-[#141413]">
+    <html lang="ko" className={`${inter.variable} h-full antialiased`}>
+      <body className="min-h-full bg-white text-[#141413]">
         {children}
         <Analytics />
       </body>

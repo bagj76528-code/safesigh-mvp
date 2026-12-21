@@ -141,17 +141,17 @@ export function MessageGenerator({
   const panelId = `${baseId}-panel`;
 
   return (
-    <div className="mt-4 border-t border-zinc-200 pt-3.5">
+    <div className="mt-4 pt-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-medium text-zinc-700">
+        <span className="text-xs font-semibold text-[#141413]">
           {copy.heading}
         </span>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <div
             role="tablist"
             aria-label={copy.tablistLabel}
-            className="inline-flex rounded-md bg-zinc-100 p-0.5"
+            className="inline-flex rounded-lg bg-[#FAF9F6] p-0.5"
           >
             {tones.map((tone, index) => {
               const isSelected = tone.key === activeOption.key;
@@ -169,10 +169,10 @@ export function MessageGenerator({
                   tabIndex={isSelected ? 0 : -1}
                   onClick={() => handleSelectTone(tone.key)}
                   onKeyDown={(e) => handleKeyDown(e, index)}
-                  className={`h-7 rounded-sm px-2.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 ${
+                  className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] ${
                     isSelected
-                      ? 'border border-zinc-200/80 bg-white text-zinc-900'
-                      : 'text-zinc-500 hover:text-zinc-900'
+                      ? 'bg-white font-semibold text-[#1B365D]'
+                      : 'text-neutral-500 hover:text-[#141413]'
                   }`}
                 >
                   {tone.label}
@@ -184,10 +184,10 @@ export function MessageGenerator({
           <button
             type="button"
             onClick={handleCopy}
-            className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 ${
+            className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] ${
               copied
-                ? 'border-zinc-900 bg-zinc-900 text-white'
-                : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900'
+                ? 'border-[#1B365D] bg-[#1B365D] text-white'
+                : 'border-neutral-200 bg-white text-neutral-700 hover:bg-[#FAF9F6] hover:text-[#141413]'
             }`}
           >
             {copied ? (
@@ -197,7 +197,7 @@ export function MessageGenerator({
               </>
             ) : (
               <>
-                <Copy className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
+                <Copy className="h-3.5 w-3.5 text-neutral-400" aria-hidden="true" />
                 <span>{copy.copyBtn}</span>
               </>
             )}
@@ -209,15 +209,15 @@ export function MessageGenerator({
         id={panelId}
         role="tabpanel"
         aria-labelledby={activeTabId}
-        className="mt-2.5 rounded-md border border-zinc-200 bg-zinc-50/80 p-3.5"
+        className="mt-2.5 rounded-lg bg-[#FAF9F6] p-4"
       >
-        <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-900">
+        <p className="whitespace-pre-line text-sm leading-relaxed text-[#141413]">
           {activeOption.content}
         </p>
 
         {activeOption.translation ? (
-          <p className="mt-2.5 border-t border-zinc-200 pt-2 text-xs leading-relaxed text-zinc-500">
-            <span className="font-medium text-zinc-700">
+          <p className="mt-2.5 border-t border-neutral-200/80 pt-2 text-xs leading-relaxed text-neutral-500">
+            <span className="font-medium text-neutral-700">
               {copy.translationLabel}:
             </span>{' '}
             {activeOption.translation}

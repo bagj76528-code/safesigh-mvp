@@ -171,16 +171,13 @@ function ProWaitlistModalDialog({
 
         {isSubmitted ? (
           <div className="py-3">
-            <span className="inline-flex items-center rounded-md border border-zinc-200 bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-700">
-              REGISTERED
-            </span>
             <h3
               id={titleId}
-              className="mt-2.5 text-base font-semibold text-zinc-900"
+              className="text-base font-bold text-[#141413]"
             >
               {copy.doneTitle}
             </h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 sm:text-sm">
+            <p className="mt-1.5 text-xs leading-relaxed text-neutral-600 sm:text-sm">
               {copy.doneBody(
                 activeLocalizedPlan.name,
                 activeLocalizedPlan.price,
@@ -189,14 +186,14 @@ function ProWaitlistModalDialog({
             <button
               type="button"
               onClick={onClose}
-              className="mt-5 inline-flex h-9 w-full items-center justify-center rounded-md bg-zinc-900 px-4 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+              className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#1B365D] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#152B4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D]"
             >
               {copy.confirmBtn}
             </button>
           </div>
         ) : (
           <div>
-            <span className="font-mono text-[11px] font-medium text-zinc-500 uppercase">
+            <span className="text-xs font-semibold text-[#1B365D]">
               {copy.badge}
             </span>
 
@@ -222,10 +219,10 @@ function ProWaitlistModalDialog({
                     return (
                       <label
                         key={plan.id}
-                        className={`flex min-h-[46px] cursor-pointer flex-row items-center justify-between gap-2 rounded-md border px-3 py-2 text-left transition-colors sm:flex-col sm:items-start sm:justify-center sm:gap-0.5 ${
+                        className={`flex min-h-[46px] cursor-pointer flex-row items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors sm:flex-col sm:items-start sm:justify-center sm:gap-0.5 ${
                           isChecked
-                            ? 'border-zinc-900 bg-zinc-900 text-white'
-                            : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
+                            ? 'border-[#1B365D] bg-[#1B365D] text-white'
+                            : 'border-neutral-200 bg-white text-neutral-700 hover:bg-[#FAF9F6]'
                         }`}
                       >
                         <input
@@ -332,7 +329,7 @@ function ProWaitlistModalDialog({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-zinc-900 px-4 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#1B365D] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#152B4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isSubmitting ? (
                   <>
