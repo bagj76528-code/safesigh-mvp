@@ -14,6 +14,9 @@ export type AnalysisStatus = (typeof ANALYSIS_STATUSES)[number];
 export const UI_LANGS = ['ko', 'en'] as const;
 export type UiLang = (typeof UI_LANGS)[number];
 
+export const ANALYSIS_MODES = ['default', 'senior'] as const;
+export type AnalysisMode = (typeof ANALYSIS_MODES)[number];
+
 export const JURISDICTION_OPTIONS = ['AUTO', 'KR', 'US', 'UK'] as const;
 export type JurisdictionOption = (typeof JURISDICTION_OPTIONS)[number];
 
@@ -60,6 +63,13 @@ export function isUiLang(value: unknown): value is UiLang {
   return (
     typeof value === 'string' &&
     (UI_LANGS as readonly string[]).includes(value)
+  );
+}
+
+export function isAnalysisMode(value: unknown): value is AnalysisMode {
+  return (
+    typeof value === 'string' &&
+    (ANALYSIS_MODES as readonly string[]).includes(value)
   );
 }
 
@@ -151,6 +161,8 @@ export interface AnalyzeRequest {
   category?: ContractCategory;
   /** 출력 UI 언어 (기본값 'ko') */
   uiLang?: UiLang;
+  /** 분석 모드 ('default' | 'senior', 기본값 'default') */
+  mode?: AnalysisMode;
   /** 적용 법률 기준 (기본값 'AUTO') */
   jurisdiction?: JurisdictionOption;
   contractText?: string;

@@ -1,5 +1,6 @@
 import { Type, type Schema } from '@google/genai';
 import type {
+  AnalysisMode,
   ContractCategory,
   JurisdictionOption,
   UiLang,
@@ -155,6 +156,8 @@ const CATEGORY_GUIDE: Record<
 export interface BuildInstructionOptions {
   /** 출력 UI 언어 (기본값 'ko') */
   uiLang?: UiLang;
+  /** 분석 모드 ('default' | 'senior') */
+  mode?: AnalysisMode;
   /** 적용 법률 기준 (기본값 'AUTO') */
   jurisdiction?: JurisdictionOption;
   /** 근로계약 검토 시 기준 연도 (예: 2026) */
@@ -173,6 +176,7 @@ export function buildSystemInstruction(
 ): string {
   const guide = CATEGORY_GUIDE[category] ?? CATEGORY_GUIDE.GENERAL;
   const uiLang: UiLang = options?.uiLang === 'en' ? 'en' : 'ko';
+  const mode: AnalysisMode = options?.mode === 'senior' ? 'senior' : 'default';
   const jurisdiction: JurisdictionOption = options?.jurisdiction ?? 'AUTO';
 
   const outputLangName = uiLang === 'en' ? 'English (en)' : '한국어 (ko)';
@@ -200,6 +204,11 @@ export function buildSystemInstruction(
       }\n`
     : '';
 
+  const seniorModeDirective =
+    mode === 'senior'
+      ? `\n[어르신 맞춤 쉬운 말투 모드 (mode="senior") — 최우선 출력 규칙]\n- 법률 용어(위약금 예정, 원상복구, 회색지대, 기한이익상실, 포괄임금, 강행법규, 손해배상 예정, 근저당, 특약 등)를 절대 쓰지 마세요.\n- 손주가 할머니·할아버지께 다정하게 설명해 드리듯 아주 따뜻하고 쉬운 일상어(존댓말, "~해요", "~하시는 게 좋아요")로 각 조항을 2~3문장 이내로 짧고 명확하게 설명하세요.\n- 가장 위험하거나 서명 전에 꼭 확인하셔야 할 핵심 조항만 최대 3개까지 추려서 알려주세요. (clauses 배열은 최대 3개)\n- clauseTitle도 어려운 한자어 없이 한눈에 뜻이 통하는 쉬운 제목(예: "보증금을 제때 못 돌려받을 수 있어요", "이사 나갈 때 수리비를 다 내라고 적혀 있어요")으로 작성하세요.\n- summary는 전체적으로 안전한지, 무엇을 제일 조심하셔야 하는지 아주 쉽게 2문장 이내로 정리하세요.\n- politeMessage에는 어르신이 집주인·상대방에게 그대로 읽어드리거나 문자로 보내실 수 있는 부드럽고 쉬운 질문 1~2문장을 작성하세요.\n`
+      : '';
+
   return `당신은 한국법(KR)·미국법(US)·영국법(UK) 기준을 지원하는 글로벌 AI 계약 리스크 스캐너 '세이프사인(SafeSign)'입니다.
 당신의 목표는 단순한 위법 조항(독소조항) 탐지를 넘어, 세무사·노무사·임대인·클라이언트가 법적 하자를 교묘히 피해 작성한 '합법적 불리 조항(회색지대)'과 '필수 방어 특약 누락'까지 정확히 짚어내고, 교차 언어(한↔영) 문서도 쉽고 정확하게 해석해 주는 것입니다.
 
@@ -215,7 +224,7 @@ export function buildSystemInstruction(
 - 글자를 대부분 읽을 수 없거나 해상도·잘림으로 핵심 조항 파악이 불가능하면 status="UNREADABLE", clauses=[], appliedJurisdiction="INTL_GENERAL", appliedJurisdictionLabel은 ${outputLangName}로 안내하고 summary에는 다시 촬영하거나 텍스트로 붙여넣어 달라는 안내를 ${outputLangName}로 쓰세요.
 - 계약서·동의서·이용약관이 아닌 내용이면 status="NOT_A_CONTRACT", clauses=[], summary에 그 사실을 ${outputLangName}로 안내하세요.
 - 그 외에는 status="OK"로 하고 아래 기준에 따라 조항을 분석하세요.
-${hybridRuleEngineDirective}
+${hybridRuleEngineDirective}${seniorModeDirective}
 [1. 적용 법률 결정 규칙 (UI 언어와 독립적으로 판단)]
 ${jurisdictionDirective}
 - appliedJurisdictionLabel은 반드시 ${outputLangName}로 간결히 표기하세요:

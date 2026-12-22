@@ -20,6 +20,7 @@ import {
   runRuleEngine,
 } from '@/lib/ruleEngine';
 import {
+  isAnalysisMode,
   isAnalysisStatus,
   isAppliedJurisdictionCode,
   isContractCategory,
@@ -27,6 +28,7 @@ import {
   isRiskLevel,
   isSupportedFileMimeType,
   isUiLang,
+  type AnalysisMode,
   type AnalyzedClause,
   type ApiErrorResponse,
   type ContractAnalysisResult,
@@ -70,6 +72,7 @@ const MAX_TEXT_LENGTH = 30_000;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // Vercel 4.5MB 요청 제한 고려
 const MAX_PDF_BYTES = 3 * 1024 * 1024; // PDF 원본 3MB 제한 (base64 인코딩 시 약 4MB)
 const TARGET_MAX_CLAUSES = 5;
+const SENIOR_MAX_CLAUSES = 3;
 const HARD_MAX_DANGER_CLAUSES = 20;
 
 const DATA_URL_PREFIX_REGEX =
@@ -128,6 +131,7 @@ function computeOverallStatus(riskCount: RiskCount): OverallStatus {
 function normalizeModelOutput(
   raw: unknown,
   uiLang: UiLang,
+  mode: AnalysisMode = 'default',
 ): ContractAnalysisResult | null {
   if (!isRecord(raw)) return null;
 
@@ -260,7 +264,7 @@ function normalizeModelOutput(
     (clause) => clause.riskLevel === 'LOW',
   );
 
-  const selectedClauses: Omit<AnalyzedClause, 'id'>[] =
+  const selectedClausesRaw: Omit<AnalyzedClause, 'id'>[] =
     highClauses.length > 0 || mediumClauses.length > 0
       ? [
           ...highClauses,
@@ -270,6 +274,11 @@ function normalizeModelOutput(
           ),
         ]
       : lowClauses.slice(0, 1);
+
+  const selectedClauses =
+    mode === 'senior'
+      ? selectedClausesRaw.slice(0, SENIOR_MAX_CLAUSES)
+      : selectedClausesRaw;
 
   const sortedClauses: AnalyzedClause[] = selectedClauses.map((clause, idx) => ({
     id: `clause-${idx + 1}`,
@@ -315,6 +324,7 @@ export async function POST(request: NextRequest) {
   }
 
   const uiLang: UiLang = isUiLang(body.uiLang) ? body.uiLang : 'ko';
+  const mode: AnalysisMode = isAnalysisMode(body.mode) ? body.mode : 'default';
 
   // Gemini API 호출 전 IP 기반 분당(2회)·일일(기본 5회) 호출 제한 검사
   const clientIp = extractClientIp(request.headers);
@@ -502,6 +512,7 @@ export async function POST(request: NextRequest) {
     const candidateModels = getCandidateModels();
     const systemInstruction = buildSystemInstruction(category, {
       uiLang,
+      mode,
       jurisdiction,
       hasRuleEngineHints,
       isLongDocumentExcerpt,
@@ -562,7 +573,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = normalizeModelOutput(parsedJson, uiLang);
+    const result = normalizeModelOutput(parsedJson, uiLang, mode);
     if (!result) {
       console.error('[SafeSign] Gemini 응답 스키마 불일치');
       return errorResponse(

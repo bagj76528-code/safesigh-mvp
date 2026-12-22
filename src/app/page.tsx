@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import {
   useCallback,
   useEffect,
@@ -724,38 +725,47 @@ export default function SafeSignPage() {
             <SafeSignLogo variant="compact" priority />
           </button>
 
-          <div
-            role="group"
-            aria-label="Language selection"
-            className="flex items-center gap-1.5 text-xs font-medium"
-          >
-            <button
-              type="button"
-              aria-pressed={uiLang === 'ko'}
-              onClick={() => handleLanguageChange('ko')}
-              className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
-                uiLang === 'ko'
-                  ? 'font-semibold text-[#1E3A5F]'
-                  : 'text-slate-400 hover:text-slate-700'
-              }`}
+          <div className="flex items-center gap-3">
+            <Link
+              href="/senior"
+              className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-[#F8FAFC] px-2.5 text-xs font-semibold text-[#1E3A5F] transition-colors hover:border-slate-300 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
-              KR
-            </button>
-            <span aria-hidden="true" className="text-slate-200">
-              |
-            </span>
-            <button
-              type="button"
-              aria-pressed={uiLang === 'en'}
-              onClick={() => handleLanguageChange('en')}
-              className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
-                uiLang === 'en'
-                  ? 'font-semibold text-[#1E3A5F]'
-                  : 'text-slate-400 hover:text-slate-700'
-              }`}
+              {uiLang === 'en' ? 'Large Text (KR)' : '어르신 큰글씨 모드'}
+            </Link>
+
+            <div
+              role="group"
+              aria-label="Language selection"
+              className="flex items-center gap-1.5 text-xs font-medium"
             >
-              EN
-            </button>
+              <button
+                type="button"
+                aria-pressed={uiLang === 'ko'}
+                onClick={() => handleLanguageChange('ko')}
+                className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
+                  uiLang === 'ko'
+                    ? 'font-semibold text-[#1E3A5F]'
+                    : 'text-slate-400 hover:text-slate-700'
+                }`}
+              >
+                KR
+              </button>
+              <span aria-hidden="true" className="text-slate-200">
+                |
+              </span>
+              <button
+                type="button"
+                aria-pressed={uiLang === 'en'}
+                onClick={() => handleLanguageChange('en')}
+                className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
+                  uiLang === 'en'
+                    ? 'font-semibold text-[#1E3A5F]'
+                    : 'text-slate-400 hover:text-slate-700'
+                }`}
+              >
+                EN
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -1146,6 +1156,15 @@ export default function SafeSignPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Link
+              href="/senior"
+              className="font-medium text-[#1E3A5F] transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+            >
+              {uiLang === 'en' ? 'Large Text Mode' : '어르신 큰글씨 모드'}
+            </Link>
+            <span aria-hidden="true" className="text-slate-300">
+              ·
+            </span>
             <button
               type="button"
               onClick={() => openLegalModal('disclaimer')}

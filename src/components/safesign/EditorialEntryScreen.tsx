@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import type { UiLang } from '@/types/contract';
@@ -42,38 +43,47 @@ export function EditorialEntryScreen({
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-5 sm:px-8">
           <SafeSignLogo variant="compact" priority />
 
-          <div
-            role="group"
-            aria-label="Language selection"
-            className="flex items-center gap-1.5 text-xs font-medium"
-          >
-            <button
-              type="button"
-              aria-pressed={uiLang === 'ko'}
-              onClick={() => onLanguageChange('ko')}
-              className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
-                uiLang === 'ko'
-                  ? 'font-semibold text-[#1E3A5F]'
-                  : 'text-slate-400 hover:text-slate-700'
-              }`}
+          <div className="flex items-center gap-3">
+            <Link
+              href="/senior"
+              className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-[#F8FAFC] px-2.5 text-xs font-semibold text-[#1E3A5F] transition-colors hover:border-slate-300 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
-              KR
-            </button>
-            <span aria-hidden="true" className="text-slate-200">
-              |
-            </span>
-            <button
-              type="button"
-              aria-pressed={uiLang === 'en'}
-              onClick={() => onLanguageChange('en')}
-              className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
-                uiLang === 'en'
-                  ? 'font-semibold text-[#1E3A5F]'
-                  : 'text-slate-400 hover:text-slate-700'
-              }`}
+              {isEn ? 'Large Text (KR)' : '어르신 큰글씨 모드'}
+            </Link>
+
+            <div
+              role="group"
+              aria-label="Language selection"
+              className="flex items-center gap-1.5 text-xs font-medium"
             >
-              EN
-            </button>
+              <button
+                type="button"
+                aria-pressed={uiLang === 'ko'}
+                onClick={() => onLanguageChange('ko')}
+                className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
+                  uiLang === 'ko'
+                    ? 'font-semibold text-[#1E3A5F]'
+                    : 'text-slate-400 hover:text-slate-700'
+                }`}
+              >
+                KR
+              </button>
+              <span aria-hidden="true" className="text-slate-200">
+                |
+              </span>
+              <button
+                type="button"
+                aria-pressed={uiLang === 'en'}
+                onClick={() => onLanguageChange('en')}
+                className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
+                  uiLang === 'en'
+                    ? 'font-semibold text-[#1E3A5F]'
+                    : 'text-slate-400 hover:text-slate-700'
+                }`}
+              >
+                EN
+              </button>
+            </div>
           </div>
         </div>
       </header>
