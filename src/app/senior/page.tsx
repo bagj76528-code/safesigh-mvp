@@ -8,6 +8,7 @@ import {
   type ChangeEvent,
 } from 'react';
 import Link from 'next/link';
+import { Loader2 } from 'lucide-react';
 import { resizeImageToBase64 } from '@/utils/imageResize';
 import { copyTextWithFallback } from '@/lib/clipboard';
 import { redactPii } from '@/lib/redactPii';
@@ -25,6 +26,14 @@ const SENIOR_SAMPLE_CONTRACT = `부동산(원룸) 임대차 계약서
 제3조 (중도 해지) 임차인이 계약 기간 중 이사할 경우, 남은 기간의 월세 전액과 중개수수료를 위약금으로 지급한다.`;
 
 type SeniorPhase = 'idle' | 'loading' | 'success' | 'error';
+type TtsState = 'idle' | 'loading' | 'playing';
+
+const CLIENT_TTS_TIMEOUT_MS = 14_000;
+const CLAUSE_ORDINALS = [
+  '첫 번째로 확인하실 내용입니다.',
+  '두 번째로 확인하실 내용입니다.',
+  '세 번째로 확인하실 내용입니다.',
+] as const;
 
 interface TrafficLightConfig {
   boxClass: string;
@@ -107,13 +116,46 @@ function extractErrorMessage(data: unknown): string | null {
 
 function buildSpeechScript(result: ContractAnalysisResult): string {
   const traffic = TRAFFIC_LIGHT_MAP[result.overallStatus];
-  const parts: string[] = [traffic.speechLead, result.summary];
+  const parts: string[] = [
+    '분석이 끝났습니다.',
+    traffic.speechLead,
+    result.summary,
+  ];
 
   result.clauses.slice(0, 3).forEach((clause, index) => {
-    parts.push(`${index + 1}번째. ${clause.clauseTitle}. ${clause.plainExplanation}`);
+    const ordinal =
+      CLAUSE_ORDINALS[index] ?? `${index + 1}번째로 확인하실 내용입니다.`;
+    parts.push(`${ordinal} ${clause.clauseTitle}. ${clause.plainExplanation}`);
   });
 
-  return parts.join(' ');
+  return parts
+    .join(' ')
+    .replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, ' ')
+    .replace(/[*#_~`>|[\]]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function selectPreferredKoreanVoice(
+  voices: SpeechSynthesisVoice[],
+): SpeechSynthesisVoice | undefined {
+  const koreanVoices = voices.filter((voice) =>
+    voice.lang.toLowerCase().startsWith('ko'),
+  );
+  if (koreanVoices.length === 0) return undefined;
+
+  const googleKorean = koreanVoices.find((voice) => {
+    const name = voice.name.toLowerCase();
+    return name.includes('google') && (name.includes('한국') || name.includes('korean'));
+  });
+  if (googleKorean) return googleKorean;
+
+  const yunaVoice = koreanVoices.find((voice) =>
+    voice.name.toLowerCase().includes('yuna'),
+  );
+  if (yunaVoice) return yunaVoice;
+
+  return koreanVoices[0];
 }
 
 function buildFamilyShareText(
@@ -154,16 +196,34 @@ export default function SeniorSafeSignPage() {
   const [isSampleRun, setIsSampleRun] = useState(false);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [ttsState, setTtsState] = useState<TtsState>('idle');
   const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [ttsNotice, setTtsNotice] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const cachedAudioUrlRef = useRef<string | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
   const inFlightRef = useRef(false);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const stopSpeaking = useCallback(() => {
+  const stopPlayback = useCallback(() => {
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
+    }
+
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+      } catch {
+        // 일부 브라우저 예외 무시
+      }
+      audioRef.current = null;
+    }
+
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -171,12 +231,21 @@ export default function SeniorSafeSignPage() {
         // 일부 브라우저 예외 무시
       }
     }
-    setIsSpeaking(false);
+
+    setTtsState('idle');
   }, []);
+
+  const clearCachedAudio = useCallback(() => {
+    stopPlayback();
+    if (cachedAudioUrlRef.current) {
+      URL.revokeObjectURL(cachedAudioUrlRef.current);
+      cachedAudioUrlRef.current = null;
+    }
+  }, [stopPlayback]);
 
   useEffect(() => {
     return () => {
-      stopSpeaking();
+      clearCachedAudio();
       if (previewUrlRef.current) {
         URL.revokeObjectURL(previewUrlRef.current);
       }
@@ -184,7 +253,7 @@ export default function SeniorSafeSignPage() {
         clearTimeout(noticeTimerRef.current);
       }
     };
-  }, [stopSpeaking]);
+  }, [clearCachedAudio]);
 
   const showShareNotice = useCallback((message: string) => {
     setShareNotice(message);
@@ -209,7 +278,7 @@ export default function SeniorSafeSignPage() {
     async (payload: AnalyzeRequest, sampleFlag: boolean) => {
       if (inFlightRef.current) return;
       inFlightRef.current = true;
-      stopSpeaking();
+      clearCachedAudio();
       setPhase('loading');
       setErrorMessage(null);
       setShareNotice(null);
@@ -267,7 +336,7 @@ export default function SeniorSafeSignPage() {
         inFlightRef.current = false;
       }
     },
-    [stopSpeaking],
+    [clearCachedAudio],
   );
 
   const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -326,7 +395,7 @@ export default function SeniorSafeSignPage() {
   };
 
   const handleReset = () => {
-    stopSpeaking();
+    clearCachedAudio();
     clearPreviewUrl();
     setResult(null);
     setErrorMessage(null);
@@ -339,48 +408,156 @@ export default function SeniorSafeSignPage() {
     }
   };
 
-  const handleToggleSpeech = () => {
-    if (!result || result.status !== 'OK') return;
-
+  const speakWithBrowserFallback = useCallback((script: string) => {
     if (
       typeof window === 'undefined' ||
       !('speechSynthesis' in window) ||
       typeof SpeechSynthesisUtterance === 'undefined'
     ) {
+      setTtsState('idle');
       setTtsNotice('이 기기에서는 소리 읽어주기 기능이 지원되지 않아요.');
       return;
     }
 
-    if (isSpeaking) {
-      stopSpeaking();
-      return;
-    }
-
-    setTtsNotice(null);
     try {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(buildSpeechScript(result));
+      const utterance = new SpeechSynthesisUtterance(script);
       utterance.lang = 'ko-KR';
       utterance.rate = 0.9;
       utterance.pitch = 1.0;
 
-      const voices = window.speechSynthesis.getVoices();
-      const koreanVoice = voices.find((v) =>
-        v.lang.toLowerCase().startsWith('ko'),
+      const preferredVoice = selectPreferredKoreanVoice(
+        window.speechSynthesis.getVoices(),
       );
-      if (koreanVoice) {
-        utterance.voice = koreanVoice;
+      if (preferredVoice) {
+        utterance.voice = preferredVoice;
       }
 
-      utterance.onstart = () => setIsSpeaking(true);
-      utterance.onend = () => setIsSpeaking(false);
-      utterance.onerror = () => setIsSpeaking(false);
+      utterance.onstart = () => setTtsState('playing');
+      utterance.onend = () => setTtsState('idle');
+      utterance.onerror = () => setTtsState('idle');
 
-      setIsSpeaking(true);
+      setTtsState('playing');
       window.speechSynthesis.speak(utterance);
     } catch {
-      setIsSpeaking(false);
+      setTtsState('idle');
       setTtsNotice('소리를 재생하지 못했어요. 기기 음량을 확인해 주세요.');
+    }
+  }, []);
+
+  const playAudioUrl = useCallback(
+    async (audioUrl: string): Promise<boolean> => {
+      if (audioRef.current) {
+        try {
+          audioRef.current.pause();
+          audioRef.current.currentTime = 0;
+        } catch {
+          // ignore
+        }
+      }
+
+      const audio = new Audio(audioUrl);
+      audioRef.current = audio;
+
+      audio.onended = () => {
+        if (audioRef.current === audio) {
+          audioRef.current = null;
+        }
+        setTtsState('idle');
+      };
+
+      audio.onerror = () => {
+        if (audioRef.current === audio) {
+          audioRef.current = null;
+        }
+        setTtsState('idle');
+      };
+
+      try {
+        await audio.play();
+        setTtsState('playing');
+        return true;
+      } catch {
+        if (audioRef.current === audio) {
+          audioRef.current = null;
+        }
+        return false;
+      }
+    },
+    [],
+  );
+
+  const handleToggleSpeech = async () => {
+    if (!result || result.status !== 'OK') return;
+    if (ttsState === 'loading') return;
+
+    if (ttsState === 'playing') {
+      stopPlayback();
+      return;
+    }
+
+    setTtsNotice(null);
+    const script = buildSpeechScript(result);
+
+    // 같은 결과에 대해 이미 생성해 둔 오디오 URL이 있으면 API 재호출 없이 즉시 재사용
+    if (cachedAudioUrlRef.current) {
+      const played = await playAudioUrl(cachedAudioUrlRef.current);
+      if (played) return;
+      // 재생 실패 시 캐시를 비우고 폴백으로 전환
+      URL.revokeObjectURL(cachedAudioUrlRef.current);
+      cachedAudioUrlRef.current = null;
+    }
+
+    setTtsState('loading');
+
+    const controller = new AbortController();
+    ttsAbortRef.current = controller;
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, CLIENT_TTS_TIMEOUT_MS);
+
+    try {
+      const response = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: script }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        throw new Error(`TTS API failed with status ${response.status}`);
+      }
+
+      const audioBlob = await response.blob();
+      if (audioBlob.size === 0) {
+        throw new Error('Empty audio blob received');
+      }
+
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      const objectUrl = URL.createObjectURL(audioBlob);
+      cachedAudioUrlRef.current = objectUrl;
+
+      const played = await playAudioUrl(objectUrl);
+      if (!played) {
+        speakWithBrowserFallback(script);
+      }
+    } catch {
+      // 사용자가 페이지를 나가거나 초기화로 직접 중단한 경우는 폴백 재생하지 않음
+      if (controller.signal.aborted && !timedOut) {
+        return;
+      }
+      // /api/tts 실패·타임아웃 시 브라우저 기본 speechSynthesis(Google 한국의 / Yuna 우선)로 자동 폴백
+      speakWithBrowserFallback(script);
+    } finally {
+      clearTimeout(timeoutId);
+      if (ttsAbortRef.current === controller) {
+        ttsAbortRef.current = null;
+      }
     }
   };
 
@@ -594,22 +771,43 @@ export default function SeniorSafeSignPage() {
               </div>
             ) : null}
 
-            {/* 최상단: 거대한 음성 읽어주기 버튼 (window.speechSynthesis, rate=0.9) */}
+            {/* 최상단: 거대한 음성 읽어주기 버튼 (/api/tts SunHiNeural + 브라우저 TTS 자동 폴백) */}
             <div className="space-y-2">
               <button
                 type="button"
-                onClick={handleToggleSpeech}
-                aria-pressed={isSpeaking}
-                className={`flex min-h-[76px] w-full items-center justify-center gap-3 rounded-2xl px-6 py-4 text-[22px] font-extrabold text-[#FFFFFF] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-offset-2 sm:text-[24px] ${
-                  isSpeaking
+                onClick={() => void handleToggleSpeech()}
+                disabled={ttsState === 'loading'}
+                aria-busy={ttsState === 'loading'}
+                aria-pressed={ttsState === 'playing'}
+                className={`flex min-h-[76px] w-full items-center justify-center gap-3 rounded-2xl px-6 py-4 text-[22px] font-extrabold text-[#FFFFFF] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-90 sm:text-[24px] ${
+                  ttsState === 'playing'
                     ? 'bg-[#DC2626] hover:bg-[#B91C1C] focus-visible:ring-[#DC2626]'
                     : 'bg-[#1E3A5F] hover:bg-[#162C49] focus-visible:ring-[#1E3A5F]'
                 }`}
               >
-                <span aria-hidden="true" className="text-[26px]">
-                  {isSpeaking ? '⏹️' : '🔊'}
-                </span>
-                <span>{isSpeaking ? '읽기 멈추기' : '큰 소리로 읽어주기'}</span>
+                {ttsState === 'loading' ? (
+                  <>
+                    <Loader2
+                      className="h-7 w-7 shrink-0 animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>목소리 준비 중...</span>
+                  </>
+                ) : ttsState === 'playing' ? (
+                  <>
+                    <span aria-hidden="true" className="text-[26px]">
+                      ⏹️
+                    </span>
+                    <span>읽기 멈추기</span>
+                  </>
+                ) : (
+                  <>
+                    <span aria-hidden="true" className="text-[26px]">
+                      🔊
+                    </span>
+                    <span>큰 소리로 읽어주기</span>
+                  </>
+                )}
               </button>
 
               {ttsNotice ? (
