@@ -461,6 +461,10 @@ export default function SeniorSafeSignPage() {
   const [isAppInstalled, setIsAppInstalled] = useState(false);
   const [urlCopied, setUrlCopied] = useState(false);
 
+  const cameraInputId = 'senior-camera-file-input';
+  const galleryInputId = 'senior-gallery-file-input';
+  const retakeInputId = 'senior-retake-file-input';
+
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const retakeInputRef = useRef<HTMLInputElement | null>(null);
@@ -684,8 +688,8 @@ export default function SeniorSafeSignPage() {
     executeResetToIdle();
   };
 
-  const handleAddFiles = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) {
+  const handleAddFiles = async (pickedFiles: File[]) => {
+    if (pickedFiles.length === 0) {
       return;
     }
 
@@ -702,23 +706,26 @@ export default function SeniorSafeSignPage() {
       return;
     }
 
-    const selectedFiles = Array.from(fileList);
-    const wasTruncated = selectedFiles.length > remainingSlots;
-    const filesToProcess = selectedFiles.slice(0, remainingSlots);
+    const wasTruncated = pickedFiles.length > remainingSlots;
+    const filesToProcess = pickedFiles.slice(0, remainingSlots);
 
     setIsProcessingPhotos(true);
     setShowAddPicker(false);
 
     const addedItems: SeniorPhotoItem[] = [];
     let failedCount = 0;
+    let lastErrorReason = '';
 
     try {
       for (const file of filesToProcess) {
         try {
           const item = await processSeniorPhotoFile(file);
           addedItems.push(item);
-        } catch {
+        } catch (err) {
           failedCount += 1;
+          if (err instanceof Error && err.message.trim().length > 0) {
+            lastErrorReason = err.message.trim();
+          }
         }
       }
 
@@ -726,7 +733,7 @@ export default function SeniorSafeSignPage() {
         setNoticeBanner({
           tone: 'danger',
           title: '사진을 열지 못했어요',
-          body: 'JPG/PNG로 고르거나 직접 찍어 주세요.',
+          body: lastErrorReason || 'JPG/PNG로 고르거나 직접 찍어 주세요.',
         });
         return;
       }
@@ -742,7 +749,9 @@ export default function SeniorSafeSignPage() {
         setNoticeBanner({
           tone: 'danger',
           title: '일부 사진을 열지 못했어요',
-          body: '읽지 못한 파일은 빼고 담았어요. JPG/PNG로 고르거나 직접 찍어 주세요.',
+          body:
+            lastErrorReason ||
+            '읽지 못한 파일은 빼고 담았어요. JPG/PNG로 고르거나 직접 찍어 주세요.',
         });
       } else if (wasTruncated) {
         setNoticeBanner({
@@ -763,20 +772,22 @@ export default function SeniorSafeSignPage() {
   };
 
   const handleCameraChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files;
+    // 반드시 라이브 FileList를 배열로 먼저 복사한 뒤 input.value를 초기화해야 함
+    const pickedFiles = Array.from(event.target.files ?? []);
     event.target.value = '';
-    void handleAddFiles(files);
+    void handleAddFiles(pickedFiles);
   };
 
   const handleGalleryChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files;
+    const pickedFiles = Array.from(event.target.files ?? []);
     event.target.value = '';
-    void handleAddFiles(files);
+    void handleAddFiles(pickedFiles);
   };
 
   const handleRetakeChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const pickedFiles = Array.from(event.target.files ?? []);
     event.target.value = '';
+    const file = pickedFiles[0];
     if (!file) return;
 
     const currentPhotos = photosRef.current;
@@ -800,11 +811,15 @@ export default function SeniorSafeSignPage() {
       if (!stillNeedsRetake) {
         setNoticeBanner(null);
       }
-    } catch {
+    } catch (err) {
+      const reason =
+        err instanceof Error && err.message.trim().length > 0
+          ? err.message.trim()
+          : 'JPG/PNG로 고르거나 직접 찍어 주세요.';
       setNoticeBanner({
         tone: 'danger',
         title: '사진을 열지 못했어요',
-        body: 'JPG/PNG로 고르거나 직접 찍어 주세요.',
+        body: reason,
       });
     } finally {
       setIsProcessingPhotos(false);
@@ -1410,23 +1425,27 @@ export default function SeniorSafeSignPage() {
       className={`min-h-screen overflow-x-clip bg-[#F2F4F6] font-sans text-[#191F28] ${bodySizeClass}`}
       style={{ wordBreak: 'keep-all', overflowWrap: 'break-word' }}
     >
-      {/* 1) 카메라 바로 촬영 입력 (capture="environment") */}
+      {/* 1) 카메라 바로 촬영 입력 (sr-only + label htmlFor 직접 연결, capture="environment") */}
       <input
+        id={cameraInputId}
         ref={cameraInputRef}
         type="file"
         accept="image/*"
         capture="environment"
+        disabled={isProcessingPhotos}
         onChange={handleCameraChange}
         aria-label="지금 계약서 사진 찍기"
         className="sr-only"
       />
 
-      {/* 2) 저장된 사진 다중 선택 입력 (capture 속성 없음, multiple) */}
+      {/* 2) 저장된 사진 다중 선택 입력 (sr-only + label htmlFor 직접 연결, capture 속성 없음, multiple) */}
       <input
+        id={galleryInputId}
         ref={galleryInputRef}
         type="file"
         accept="image/*"
         multiple
+        disabled={isProcessingPhotos}
         onChange={handleGalleryChange}
         aria-label="저장된 계약서 사진 고르기"
         className="sr-only"
@@ -1434,10 +1453,12 @@ export default function SeniorSafeSignPage() {
 
       {/* 3) 현재 페이지 1장만 다시 찍기 입력 */}
       <input
+        id={retakeInputId}
         ref={retakeInputRef}
         type="file"
         accept="image/*"
         capture="environment"
+        disabled={isProcessingPhotos || isRotating}
         onChange={(event) => void handleRetakeChange(event)}
         aria-label="선택한 사진 다시 찍기"
         className="sr-only"
@@ -1558,11 +1579,12 @@ export default function SeniorSafeSignPage() {
               </div>
 
               <div className="mt-8 space-y-3">
-                <button
-                  type="button"
-                  disabled={isProcessingPhotos}
-                  onClick={() => cameraInputRef.current?.click()}
-                  className={`flex min-h-[72px] w-full items-center justify-center gap-3 rounded-2xl bg-[#1E3A5F] px-5 py-4 font-bold tracking-tight text-white transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 ${primaryBtnTextClass}`}
+                <label
+                  htmlFor={cameraInputId}
+                  aria-disabled={isProcessingPhotos}
+                  className={`flex min-h-[72px] w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#1E3A5F] px-5 py-4 font-bold tracking-tight text-white transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-within:ring-2 focus-within:ring-[#1E3A5F] focus-within:ring-offset-2 ${
+                    isProcessingPhotos ? 'pointer-events-none opacity-70' : ''
+                  } ${primaryBtnTextClass}`}
                 >
                   {isProcessingPhotos ? (
                     <Loader2
@@ -1578,13 +1600,14 @@ export default function SeniorSafeSignPage() {
                     />
                   )}
                   <span>지금 사진 찍기</span>
-                </button>
+                </label>
 
-                <button
-                  type="button"
-                  disabled={isProcessingPhotos}
-                  onClick={() => galleryInputRef.current?.click()}
-                  className={`flex min-h-[68px] w-full items-center justify-center gap-3 rounded-2xl bg-[#E5E8EB] px-5 py-4 font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 ${primaryBtnTextClass}`}
+                <label
+                  htmlFor={galleryInputId}
+                  aria-disabled={isProcessingPhotos}
+                  className={`flex min-h-[68px] w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#E5E8EB] px-5 py-4 font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] active:scale-[0.99] ${
+                    isProcessingPhotos ? 'pointer-events-none opacity-70' : ''
+                  } ${primaryBtnTextClass}`}
                 >
                   <Images
                     className="h-6 w-6 shrink-0"
@@ -1592,7 +1615,7 @@ export default function SeniorSafeSignPage() {
                     aria-hidden="true"
                   />
                   <span>저장된 사진 고르기</span>
-                </button>
+                </label>
 
                 <button
                   type="button"
@@ -1773,11 +1796,14 @@ export default function SeniorSafeSignPage() {
             {/* 편집 및 추가 버튼 영역 */}
             <div className="space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  disabled={isProcessingPhotos || isRotating}
-                  onClick={() => retakeInputRef.current?.click()}
-                  className={`flex min-h-[60px] min-w-0 items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 font-bold text-[#191F28] shadow-sm transition-colors hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:opacity-60 ${secondaryBtnTextClass}`}
+                <label
+                  htmlFor={retakeInputId}
+                  aria-disabled={isProcessingPhotos || isRotating}
+                  className={`flex min-h-[60px] min-w-0 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 font-bold text-[#191F28] shadow-sm transition-colors hover:bg-[#F9FAFB] ${
+                    isProcessingPhotos || isRotating
+                      ? 'pointer-events-none opacity-60'
+                      : ''
+                  } ${secondaryBtnTextClass}`}
                 >
                   <Camera
                     className="h-5 w-5 shrink-0 text-[#1E3A5F]"
@@ -1785,7 +1811,7 @@ export default function SeniorSafeSignPage() {
                     aria-hidden="true"
                   />
                   <span>이 사진 다시 찍기</span>
-                </button>
+                </label>
 
                 <button
                   type="button"
@@ -1809,11 +1835,12 @@ export default function SeniorSafeSignPage() {
                     {MAX_SENIOR_PHOTOS}장)
                   </p>
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <button
-                      type="button"
-                      disabled={isProcessingPhotos}
-                      onClick={() => cameraInputRef.current?.click()}
-                      className="flex min-h-[56px] items-center justify-center gap-2 rounded-xl bg-[#1E3A5F] px-4 py-3 text-[18px] font-bold text-white hover:bg-[#162C49]"
+                    <label
+                      htmlFor={cameraInputId}
+                      aria-disabled={isProcessingPhotos}
+                      className={`flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1E3A5F] px-4 py-3 text-[18px] font-bold text-white hover:bg-[#162C49] ${
+                        isProcessingPhotos ? 'pointer-events-none opacity-60' : ''
+                      }`}
                     >
                       <Camera
                         className="h-5 w-5 shrink-0"
@@ -1821,12 +1848,13 @@ export default function SeniorSafeSignPage() {
                         aria-hidden="true"
                       />
                       <span>사진 찍기</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isProcessingPhotos}
-                      onClick={() => galleryInputRef.current?.click()}
-                      className="flex min-h-[56px] items-center justify-center gap-2 rounded-xl bg-[#E5E8EB] px-4 py-3 text-[18px] font-bold text-[#191F28] hover:bg-[#D5D9DE]"
+                    </label>
+                    <label
+                      htmlFor={galleryInputId}
+                      aria-disabled={isProcessingPhotos}
+                      className={`flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E5E8EB] px-4 py-3 text-[18px] font-bold text-[#191F28] hover:bg-[#D5D9DE] ${
+                        isProcessingPhotos ? 'pointer-events-none opacity-60' : ''
+                      }`}
                     >
                       <Images
                         className="h-5 w-5 shrink-0"
@@ -1834,7 +1862,7 @@ export default function SeniorSafeSignPage() {
                         aria-hidden="true"
                       />
                       <span>앨범 고르기</span>
-                    </button>
+                    </label>
                   </div>
                 </div>
               ) : (

@@ -19,7 +19,7 @@ export interface SeniorPhotoItem {
 
 export interface PreparedUploadImage {
   base64Data: string;
-  mimeType: 'image/jpeg';
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
 }
 
 export const MAX_SENIOR_PHOTOS = 5;
@@ -235,6 +235,33 @@ async function renderFileToCompressedJpeg(
   }
 }
 
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && reader.result.includes(',')) {
+        resolve(reader.result);
+      } else {
+        reject(new Error('파일 데이터를 읽지 못했어요.'));
+      }
+    };
+    reader.onerror = () =>
+      reject(new Error('사진 파일을 읽는 중 오류가 발생했어요.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function getSafeImageMimeType(file: File): 'image/jpeg' | 'image/png' | 'image/webp' | null {
+  const lower = file.type.toLowerCase();
+  if (lower === 'image/jpeg' || lower === 'image/jpg') return 'image/jpeg';
+  if (lower === 'image/png') return 'image/png';
+  if (lower === 'image/webp') return 'image/webp';
+  if (/\.jpe?g$/i.test(file.name)) return 'image/jpeg';
+  if (/\.png$/i.test(file.name)) return 'image/png';
+  if (/\.webp$/i.test(file.name)) return 'image/webp';
+  return null;
+}
+
 export async function processSeniorPhotoFile(
   file: File,
   options?: {
@@ -248,26 +275,58 @@ export async function processSeniorPhotoFile(
   const maxDimension = options?.maxDimension ?? PRIMARY_MAX_DIMENSION;
   const quality = options?.quality ?? PRIMARY_JPEG_QUALITY;
 
-  const rendered = await renderFileToCompressedJpeg(
-    file,
-    maxDimension,
-    quality,
-    rotationDeg,
-  );
+  try {
+    const rendered = await renderFileToCompressedJpeg(
+      file,
+      maxDimension,
+      quality,
+      rotationDeg,
+    );
 
-  return {
-    id: options?.existingId ?? generatePhotoId(),
-    file,
-    dataUrl: rendered.dataUrl,
-    mimeType: 'image/jpeg',
-    previewUrl: rendered.previewUrl,
-    sizeBytes: rendered.sizeBytes,
-    width: rendered.width,
-    height: rendered.height,
-    rotationDeg,
-    needsRetake: false,
-    retakeReason: undefined,
-  };
+    return {
+      id: options?.existingId ?? generatePhotoId(),
+      file,
+      dataUrl: rendered.dataUrl,
+      mimeType: 'image/jpeg',
+      previewUrl: rendered.previewUrl,
+      sizeBytes: rendered.sizeBytes,
+      width: rendered.width,
+      height: rendered.height,
+      rotationDeg,
+      needsRetake: false,
+      retakeReason: undefined,
+    };
+  } catch (canvasErr) {
+    // Canvas 변환마저 실패한 경우: 표준 이미지(JPG/PNG/WEBP)면 원본 파일로 폴백해 review에 담기
+    const safeMime = getSafeImageMimeType(file);
+    if (safeMime && file.size > 0 && file.size <= MAX_TOTAL_PAYLOAD_BYTES) {
+      try {
+        const rawDataUrl = await readFileAsDataUrl(file);
+        const rawPreviewUrl = URL.createObjectURL(file);
+        return {
+          id: options?.existingId ?? generatePhotoId(),
+          file,
+          dataUrl: rawDataUrl,
+          mimeType: 'image/jpeg',
+          previewUrl: rawPreviewUrl,
+          sizeBytes: file.size,
+          width: 0,
+          height: 0,
+          rotationDeg,
+          needsRetake: false,
+          retakeReason: undefined,
+        };
+      } catch {
+        // 원본 폴백도 실패하면 아래에서 명확한 사유 반환
+      }
+    }
+
+    const detail =
+      canvasErr instanceof Error && canvasErr.message.trim().length > 0
+        ? canvasErr.message
+        : 'JPG/PNG로 고르거나 직접 찍어 주세요.';
+    throw new Error(detail);
+  }
 }
 
 /**
@@ -306,6 +365,15 @@ export function revokePhotoPreviewUrl(previewUrl: string | null | undefined): vo
  * - 3.5MB 초과: 1280px / 0.65로 일괄 재압축
  * - 재압축 후에도 3.5MB 초과 시 전송을 차단하고 안내 에러를 발생시킨다.
  */
+function extractMimeFromDataUrl(
+  dataUrl: string,
+): 'image/jpeg' | 'image/png' | 'image/webp' {
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,/i.exec(dataUrl);
+  const found = match?.[1]?.toLowerCase();
+  if (found === 'image/png' || found === 'image/webp') return found;
+  return 'image/jpeg';
+}
+
 export async function prepareSeniorPhotosForUpload(
   photos: readonly SeniorPhotoItem[],
 ): Promise<{
@@ -326,7 +394,7 @@ export async function prepareSeniorPhotosForUpload(
     return {
       images: photos.map((item) => ({
         base64Data: extractBase64FromDataUrl(item.dataUrl),
-        mimeType: 'image/jpeg',
+        mimeType: extractMimeFromDataUrl(item.dataUrl),
       })),
       totalPayloadBytes: initialPayloadBytes,
       recompressed: false,
