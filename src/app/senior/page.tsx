@@ -5,16 +5,21 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ChangeEvent,
+  type MouseEvent,
 } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
   Camera,
   Check,
   CheckCircle2,
+  Circle,
   Copy,
   FileText,
+  Gauge,
   Images,
   Loader2,
   Plus,
@@ -24,6 +29,7 @@ import {
   ShieldCheck,
   Square,
   Trash2,
+  Type,
   Volume2,
 } from 'lucide-react';
 import { SafeSignLogo } from '@/components/SafeSignLogo';
@@ -38,6 +44,7 @@ import {
   type SeniorPhotoItem,
 } from '@/utils/seniorImage';
 import type {
+  AnalyzedClause,
   AnalyzeRequest,
   ContractAnalysisResult,
   OverallStatus,
@@ -52,7 +59,8 @@ const SENIOR_SAMPLE_CONTRACT = `부동산(원룸) 임대차 계약서
 제3조 (중도 해지) 임차인이 계약 기간 중 이사할 경우, 남은 기간의 월세 전액과 중개수수료를 위약금으로 지급한다.`;
 
 type SeniorPhase = 'idle' | 'review' | 'analyzing' | 'result';
-type TtsState = 'idle' | 'loading' | 'playing';
+type AudioStatus = 'idle' | 'loading' | 'playing';
+type CloseGuardTarget = 'new' | 'home' | null;
 
 interface NoticeBanner {
   tone: 'danger' | 'info';
@@ -60,8 +68,21 @@ interface NoticeBanner {
   body: string;
 }
 
+const STORAGE_KEY_EXTRA_LARGE = 'safesign_senior_extra_large';
+const STORAGE_KEY_SLOW_TTS = 'safesign_senior_slow_tts';
+const SENIOR_PREFS_EVENT = 'safesign-senior-prefs-change';
+
 const ANALYZE_TIMEOUT_MS = 50_000;
 const CLIENT_TTS_TIMEOUT_MS = 14_000;
+const SLOW_PLAYBACK_RATE = 0.82;
+const NORMAL_PLAYBACK_RATE = 1.0;
+
+const ANALYZING_STEPS = [
+  '1단계: 찍으신 사진의 글씨를 읽고 있어요',
+  '2단계: 불리하거나 위험한 조항을 찾고 있어요',
+  '3단계: 쉬운 말로 알기 쉽게 정리하고 있어요',
+] as const;
+
 const CLAUSE_ORDINALS = [
   '첫 번째로 확인하실 내용입니다.',
   '두 번째로 확인하실 내용입니다.',
@@ -156,6 +177,71 @@ const UNREADABLE_REASON_COPY: Record<
   },
 };
 
+function subscribeSeniorPrefs(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const onStorage = (event: StorageEvent) => {
+    if (
+      event.key === null ||
+      event.key === STORAGE_KEY_EXTRA_LARGE ||
+      event.key === STORAGE_KEY_SLOW_TTS
+    ) {
+      callback();
+    }
+  };
+  window.addEventListener('storage', onStorage);
+  window.addEventListener(SENIOR_PREFS_EVENT, callback);
+  return () => {
+    window.removeEventListener('storage', onStorage);
+    window.removeEventListener(SENIOR_PREFS_EVENT, callback);
+  };
+}
+
+function readStoredFlag(key: string): boolean {
+  try {
+    return window.localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeStoredFlag(key: string, value: boolean): void {
+  try {
+    window.localStorage.setItem(key, value ? '1' : '0');
+  } catch {
+    // private browsing 등 무시
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(SENIOR_PREFS_EVENT));
+  }
+}
+
+function getServerFalse(): boolean {
+  return false;
+}
+
+function applyAudioPlaybackRate(audio: HTMLAudioElement, isSlow: boolean): void {
+  const rate = isSlow ? SLOW_PLAYBACK_RATE : NORMAL_PLAYBACK_RATE;
+  const audioWithPitch = audio as HTMLAudioElement & {
+    preservesPitch?: boolean;
+    mozPreservesPitch?: boolean;
+    webkitPreservesPitch?: boolean;
+  };
+  try {
+    if ('preservesPitch' in audioWithPitch) {
+      audioWithPitch.preservesPitch = true;
+    }
+    if ('mozPreservesPitch' in audioWithPitch) {
+      audioWithPitch.mozPreservesPitch = true;
+    }
+    if ('webkitPreservesPitch' in audioWithPitch) {
+      audioWithPitch.webkitPreservesPitch = true;
+    }
+    audio.playbackRate = rate;
+  } catch {
+    // 일부 브라우저 예외 무시
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -186,7 +272,15 @@ function extractErrorMessage(data: unknown): string | null {
   return null;
 }
 
-function buildSpeechScript(result: ContractAnalysisResult): string {
+function cleanSpeechText(raw: string): string {
+  return raw
+    .replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, ' ')
+    .replace(/[*#_~`>|[\]]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function buildFullSpeechScript(result: ContractAnalysisResult): string {
   const traffic = TRAFFIC_LIGHT_MAP[result.overallStatus];
   const parts: string[] = [
     '분석이 끝났습니다.',
@@ -200,12 +294,15 @@ function buildSpeechScript(result: ContractAnalysisResult): string {
     parts.push(`${ordinal} ${clause.clauseTitle}. ${clause.plainExplanation}`);
   });
 
-  return parts
-    .join(' ')
-    .replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, ' ')
-    .replace(/[*#_~`>|[\]]+/g, ' ')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
+  return cleanSpeechText(parts.join(' '));
+}
+
+function buildClauseSpeechScript(clause: AnalyzedClause): string {
+  const parts: string[] = [clause.clauseTitle, clause.plainExplanation];
+  if (clause.politeMessage && clause.politeMessage.trim().length > 0) {
+    parts.push(`상대방에게는 이렇게 여쭤보시면 좋아요. ${clause.politeMessage}`);
+  }
+  return cleanSpeechText(parts.join('. '));
 }
 
 function selectPreferredKoreanVoice(
@@ -266,6 +363,20 @@ function buildFamilyShareText(
 }
 
 export default function SeniorSafeSignPage() {
+  const router = useRouter();
+
+  // 하이드레이션 안전 로컬 설정 ([글씨 더 크게], [느리게 듣기])
+  const isExtraLarge = useSyncExternalStore(
+    subscribeSeniorPrefs,
+    () => readStoredFlag(STORAGE_KEY_EXTRA_LARGE),
+    getServerFalse,
+  );
+  const isSlowTts = useSyncExternalStore(
+    subscribeSeniorPrefs,
+    () => readStoredFlag(STORAGE_KEY_SLOW_TTS),
+    getServerFalse,
+  );
+
   const [phase, setPhase] = useState<SeniorPhase>('idle');
   const [photos, setPhotos] = useState<SeniorPhotoItem[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -273,14 +384,27 @@ export default function SeniorSafeSignPage() {
   const [isProcessingPhotos, setIsProcessingPhotos] = useState(false);
   const [isRotating, setIsRotating] = useState(false);
 
+  const [analyzingStep, setAnalyzingStep] = useState<0 | 1 | 2>(0);
+  const [isAnalyzingLong, setIsAnalyzingLong] = useState(false);
+
   const [result, setResult] = useState<ContractAnalysisResult | null>(null);
   const [isSampleRun, setIsSampleRun] = useState(false);
   const [noticeBanner, setNoticeBanner] = useState<NoticeBanner | null>(null);
 
-  const [ttsState, setTtsState] = useState<TtsState>('idle');
+  // 오디오 단일 재생 제어(Mutex): 'full' | clause.id | null
+  const [activeAudioKey, setActiveAudioKey] = useState<'full' | string | null>(
+    null,
+  );
+  const [activeAudioStatus, setActiveAudioStatus] =
+    useState<AudioStatus>('idle');
   const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [ttsNotice, setTtsNotice] = useState<string | null>(null);
   const [copiedClauseId, setCopiedClauseId] = useState<string | null>(null);
+
+  // 실수 방지 확인창 & 가족 공유 2단계 붙여넣기 안내 모달
+  const [closeGuardTarget, setCloseGuardTarget] =
+    useState<CloseGuardTarget>(null);
+  const [isSharePasteModalOpen, setIsSharePasteModalOpen] = useState(false);
 
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
@@ -288,7 +412,8 @@ export default function SeniorSafeSignPage() {
 
   const photosRef = useRef<SeniorPhotoItem[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const cachedAudioUrlRef = useRef<string | null>(null);
+  const audioCacheRef = useRef<Map<string, string>>(new Map());
+  const isSlowTtsRef = useRef(isSlowTts);
   const ttsAbortRef = useRef<AbortController | null>(null);
   const analyzeAbortRef = useRef<AbortController | null>(null);
   const inFlightRef = useRef(false);
@@ -298,6 +423,52 @@ export default function SeniorSafeSignPage() {
   useEffect(() => {
     photosRef.current = photos;
   }, [photos]);
+
+  // 재생 중 [느리게 듣기] 토글 시 즉시 playbackRate 반영 (음정 유지, API 재호출 없음)
+  useEffect(() => {
+    isSlowTtsRef.current = isSlowTts;
+    if (audioRef.current) {
+      applyAudioPlaybackRate(audioRef.current, isSlowTts);
+    }
+  }, [isSlowTts]);
+
+  // 단계별 분석 로딩 타이머 (0초 → 3.5초 → 8초, 15초 이상 시 안내 문구 표시)
+  useEffect(() => {
+    if (phase !== 'analyzing') {
+      return;
+    }
+
+    const step2Timer = setTimeout(() => {
+      setAnalyzingStep(1);
+    }, 3_500);
+
+    const step3Timer = setTimeout(() => {
+      setAnalyzingStep(2);
+    }, 8_000);
+
+    const longWaitTimer = setTimeout(() => {
+      setIsAnalyzingLong(true);
+    }, 15_000);
+
+    return () => {
+      clearTimeout(step2Timer);
+      clearTimeout(step3Timer);
+      clearTimeout(longWaitTimer);
+    };
+  }, [phase]);
+
+  // ESC 키로 모달 닫기
+  useEffect(() => {
+    if (!closeGuardTarget && !isSharePasteModalOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setCloseGuardTarget(null);
+        setIsSharePasteModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [closeGuardTarget, isSharePasteModalOpen]);
 
   const stopPlayback = useCallback(() => {
     if (ttsAbortRef.current) {
@@ -323,15 +494,20 @@ export default function SeniorSafeSignPage() {
       }
     }
 
-    setTtsState('idle');
+    setActiveAudioKey(null);
+    setActiveAudioStatus('idle');
   }, []);
 
-  const clearCachedAudio = useCallback(() => {
+  const clearCachedAudios = useCallback(() => {
     stopPlayback();
-    if (cachedAudioUrlRef.current) {
-      URL.revokeObjectURL(cachedAudioUrlRef.current);
-      cachedAudioUrlRef.current = null;
+    for (const url of audioCacheRef.current.values()) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // ignore
+      }
     }
+    audioCacheRef.current.clear();
   }, [stopPlayback]);
 
   const revokeAllPhotos = useCallback((items: readonly SeniorPhotoItem[]) => {
@@ -345,7 +521,7 @@ export default function SeniorSafeSignPage() {
       if (analyzeAbortRef.current) {
         analyzeAbortRef.current.abort();
       }
-      clearCachedAudio();
+      clearCachedAudios();
       revokeAllPhotos(photosRef.current);
       if (noticeTimerRef.current) {
         clearTimeout(noticeTimerRef.current);
@@ -354,7 +530,7 @@ export default function SeniorSafeSignPage() {
         clearTimeout(copyTimerRef.current);
       }
     };
-  }, [clearCachedAudio, revokeAllPhotos]);
+  }, [clearCachedAudios, revokeAllPhotos]);
 
   const showShareNotice = useCallback((message: string) => {
     setShareNotice(message);
@@ -367,13 +543,13 @@ export default function SeniorSafeSignPage() {
     }, 6000);
   }, []);
 
-  const handleReset = useCallback(() => {
+  const executeResetToIdle = useCallback(() => {
     if (analyzeAbortRef.current) {
       analyzeAbortRef.current.abort();
       analyzeAbortRef.current = null;
     }
     inFlightRef.current = false;
-    clearCachedAudio();
+    clearCachedAudios();
     revokeAllPhotos(photosRef.current);
     setPhotos([]);
     setActiveIndex(0);
@@ -383,16 +559,48 @@ export default function SeniorSafeSignPage() {
     setShareNotice(null);
     setTtsNotice(null);
     setCopiedClauseId(null);
+    setCloseGuardTarget(null);
+    setIsSharePasteModalOpen(false);
     setIsSampleRun(false);
+    setAnalyzingStep(0);
+    setIsAnalyzingLong(false);
     setPhase('idle');
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, [clearCachedAudio, revokeAllPhotos]);
+  }, [clearCachedAudios, revokeAllPhotos]);
+
+  const handleRequestNewContract = () => {
+    if (phase === 'result') {
+      setCloseGuardTarget('new');
+      return;
+    }
+    executeResetToIdle();
+  };
+
+  const handleHeaderHomeClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (phase === 'result') {
+      event.preventDefault();
+      setCloseGuardTarget('home');
+    } else {
+      stopPlayback();
+    }
+  };
+
+  const handleConfirmCloseGuard = () => {
+    const target = closeGuardTarget;
+    setCloseGuardTarget(null);
+    clearCachedAudios();
+
+    if (target === 'home') {
+      router.push('/');
+      return;
+    }
+    executeResetToIdle();
+  };
 
   const handleAddFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) {
-      // 파일 선택 취소 시 무반응
       return;
     }
 
@@ -471,7 +679,6 @@ export default function SeniorSafeSignPage() {
 
   const handleCameraChange = (event: ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
-    // 같은 사진 재선택 버그 방지를 위해 즉시 초기화
     event.target.value = '';
     void handleAddFiles(files);
   };
@@ -580,7 +787,9 @@ export default function SeniorSafeSignPage() {
     ) => {
       if (inFlightRef.current) return;
       inFlightRef.current = true;
-      clearCachedAudio();
+      clearCachedAudios();
+      setAnalyzingStep(0);
+      setIsAnalyzingLong(false);
       setPhase('analyzing');
       setNoticeBanner(null);
       setShareNotice(null);
@@ -639,7 +848,6 @@ export default function SeniorSafeSignPage() {
           return;
         }
 
-        // 판독 불가 게이트: 정상 사진 보존 + 문제 페이지 표시 및 자동 이동
         if (
           parsed.readability === 'unreadable' ||
           parsed.status === 'UNREADABLE'
@@ -700,7 +908,6 @@ export default function SeniorSafeSignPage() {
           return;
         }
 
-        // 계약서 아님 게이트: 사진 유지한 채 review 복귀
         if (
           parsed.readability === 'not_contract' ||
           parsed.status === 'NOT_A_CONTRACT'
@@ -717,7 +924,6 @@ export default function SeniorSafeSignPage() {
           return;
         }
 
-        // 정상 분석 완료
         setPhotos((prev) =>
           prev.map((item) => ({
             ...item,
@@ -752,7 +958,7 @@ export default function SeniorSafeSignPage() {
         inFlightRef.current = false;
       }
     },
-    [clearCachedAudio],
+    [clearCachedAudios],
   );
 
   const handleAnalyzePhotos = async () => {
@@ -808,102 +1014,138 @@ export default function SeniorSafeSignPage() {
     );
   };
 
-  const speakWithBrowserFallback = useCallback((script: string) => {
-    if (
-      typeof window === 'undefined' ||
-      !('speechSynthesis' in window) ||
-      typeof SpeechSynthesisUtterance === 'undefined'
-    ) {
-      setTtsState('idle');
-      setTtsNotice('이 기기에서는 소리 읽어주기 기능이 지원되지 않아요.');
-      return;
-    }
-
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(script);
-      utterance.lang = 'ko-KR';
-      utterance.rate = 0.9;
-      utterance.pitch = 1.0;
-
-      const preferredVoice = selectPreferredKoreanVoice(
-        window.speechSynthesis.getVoices(),
-      );
-      if (preferredVoice) {
-        utterance.voice = preferredVoice;
+  const speakWithBrowserFallback = useCallback(
+    (audioKey: 'full' | string, script: string) => {
+      if (
+        typeof window === 'undefined' ||
+        !('speechSynthesis' in window) ||
+        typeof SpeechSynthesisUtterance === 'undefined'
+      ) {
+        setActiveAudioKey(null);
+        setActiveAudioStatus('idle');
+        setTtsNotice('이 기기에서는 소리 읽어주기 기능이 지원되지 않아요.');
+        return;
       }
 
-      utterance.onstart = () => setTtsState('playing');
-      utterance.onend = () => setTtsState('idle');
-      utterance.onerror = () => setTtsState('idle');
-
-      setTtsState('playing');
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      setTtsState('idle');
-      setTtsNotice('소리를 재생하지 못했어요. 기기 음량을 확인해 주세요.');
-    }
-  }, []);
-
-  const playAudioUrl = useCallback(async (audioUrl: string): Promise<boolean> => {
-    if (audioRef.current) {
       try {
-        audioRef.current.pause();
-        audioRef.current.currentTime = 0;
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(script);
+        utterance.lang = 'ko-KR';
+        // [느리게 듣기] 켜짐: 0.75 / 꺼짐: 0.9
+        utterance.rate = isSlowTtsRef.current ? 0.75 : 0.9;
+        utterance.pitch = 1.0;
+
+        const preferredVoice = selectPreferredKoreanVoice(
+          window.speechSynthesis.getVoices(),
+        );
+        if (preferredVoice) {
+          utterance.voice = preferredVoice;
+        }
+
+        utterance.onstart = () => {
+          setActiveAudioKey(audioKey);
+          setActiveAudioStatus('playing');
+        };
+        utterance.onend = () => {
+          setActiveAudioKey((prev) => (prev === audioKey ? null : prev));
+          setActiveAudioStatus('idle');
+        };
+        utterance.onerror = () => {
+          setActiveAudioKey((prev) => (prev === audioKey ? null : prev));
+          setActiveAudioStatus('idle');
+        };
+
+        setActiveAudioKey(audioKey);
+        setActiveAudioStatus('playing');
+        window.speechSynthesis.speak(utterance);
       } catch {
-        // ignore
+        setActiveAudioKey(null);
+        setActiveAudioStatus('idle');
+        setTtsNotice('소리를 재생하지 못했어요. 기기 음량을 확인해 주세요.');
       }
-    }
+    },
+    [],
+  );
 
-    const audio = new Audio(audioUrl);
-    audioRef.current = audio;
-
-    audio.onended = () => {
-      if (audioRef.current === audio) {
-        audioRef.current = null;
+  const playCachedAudioUrl = useCallback(
+    async (audioKey: 'full' | string, audioUrl: string): Promise<boolean> => {
+      if (audioRef.current) {
+        try {
+          audioRef.current.pause();
+          audioRef.current.currentTime = 0;
+        } catch {
+          // ignore
+        }
       }
-      setTtsState('idle');
-    };
 
-    audio.onerror = () => {
-      if (audioRef.current === audio) {
-        audioRef.current = null;
+      const audio = new Audio(audioUrl);
+      applyAudioPlaybackRate(audio, isSlowTtsRef.current);
+      audioRef.current = audio;
+
+      audio.onended = () => {
+        if (audioRef.current === audio) {
+          audioRef.current = null;
+        }
+        setActiveAudioKey((prev) => (prev === audioKey ? null : prev));
+        setActiveAudioStatus('idle');
+      };
+
+      audio.onerror = () => {
+        if (audioRef.current === audio) {
+          audioRef.current = null;
+        }
+        setActiveAudioKey((prev) => (prev === audioKey ? null : prev));
+        setActiveAudioStatus('idle');
+      };
+
+      try {
+        await audio.play();
+        applyAudioPlaybackRate(audio, isSlowTtsRef.current);
+        setActiveAudioKey(audioKey);
+        setActiveAudioStatus('playing');
+        return true;
+      } catch {
+        if (audioRef.current === audio) {
+          audioRef.current = null;
+        }
+        return false;
       }
-      setTtsState('idle');
-    };
+    },
+    [],
+  );
 
-    try {
-      await audio.play();
-      setTtsState('playing');
-      return true;
-    } catch {
-      if (audioRef.current === audio) {
-        audioRef.current = null;
-      }
-      return false;
-    }
-  }, []);
+  const handlePlayAudioForKey = async (
+    audioKey: 'full' | string,
+    script: string,
+  ) => {
+    if (!script.trim()) return;
 
-  const handleToggleSpeech = async () => {
-    if (!result || result.status !== 'OK') return;
-    if (ttsState === 'loading') return;
-
-    if (ttsState === 'playing') {
+    // 같은 키가 재생 중이면 즉시 멈춤
+    if (activeAudioKey === audioKey && activeAudioStatus === 'playing') {
       stopPlayback();
       return;
     }
 
-    setTtsNotice(null);
-    const script = buildSpeechScript(result);
-
-    if (cachedAudioUrlRef.current) {
-      const played = await playAudioUrl(cachedAudioUrlRef.current);
-      if (played) return;
-      URL.revokeObjectURL(cachedAudioUrlRef.current);
-      cachedAudioUrlRef.current = null;
+    // 같은 키가 로딩 중이면 중복 클릭 무시
+    if (activeAudioKey === audioKey && activeAudioStatus === 'loading') {
+      return;
     }
 
-    setTtsState('loading');
+    // 다른 오디오/TTS가 재생·로딩 중이면 즉시 중단 (단일 재생 Mutex)
+    stopPlayback();
+    setTtsNotice(null);
+
+    // Map 캐시 히트 시 /api/tts 재호출 없이 즉시 재생
+    const cachedUrl = audioCacheRef.current.get(audioKey);
+    if (cachedUrl) {
+      const played = await playCachedAudioUrl(audioKey, cachedUrl);
+      if (played) return;
+      URL.revokeObjectURL(cachedUrl);
+      audioCacheRef.current.delete(audioKey);
+    }
+
+    setActiveAudioKey(audioKey);
+    setActiveAudioStatus('loading');
 
     const controller = new AbortController();
     ttsAbortRef.current = controller;
@@ -935,23 +1177,32 @@ export default function SeniorSafeSignPage() {
       }
 
       const objectUrl = URL.createObjectURL(audioBlob);
-      cachedAudioUrlRef.current = objectUrl;
+      audioCacheRef.current.set(audioKey, objectUrl);
 
-      const played = await playAudioUrl(objectUrl);
+      const played = await playCachedAudioUrl(audioKey, objectUrl);
       if (!played) {
-        speakWithBrowserFallback(script);
+        speakWithBrowserFallback(audioKey, script);
       }
     } catch {
       if (controller.signal.aborted && !timedOut) {
         return;
       }
-      speakWithBrowserFallback(script);
+      speakWithBrowserFallback(audioKey, script);
     } finally {
       clearTimeout(timeoutId);
       if (ttsAbortRef.current === controller) {
         ttsAbortRef.current = null;
       }
     }
+  };
+
+  const handleToggleFullSpeech = () => {
+    if (!result || result.status !== 'OK') return;
+    void handlePlayAudioForKey('full', buildFullSpeechScript(result));
+  };
+
+  const handleToggleClauseSpeech = (clause: AnalyzedClause) => {
+    void handlePlayAudioForKey(clause.id, buildClauseSpeechScript(clause));
   };
 
   const handleCopyClauseMessage = async (clauseId: string, message: string) => {
@@ -984,6 +1235,7 @@ export default function SeniorSafeSignPage() {
         showShareNotice('가족에게 결과를 보냈어요.');
         return;
       } catch (err) {
+        // 사용자가 공유창을 직접 닫은 경우 조용히 무시 (에러/복사창 표시 금지)
         if (err instanceof Error && err.name === 'AbortError') {
           return;
         }
@@ -992,7 +1244,7 @@ export default function SeniorSafeSignPage() {
 
     const copied = await copyTextWithFallback(shareText);
     if (copied) {
-      showShareNotice('복사되었습니다! 가족 카톡방에 붙여넣기 하세요');
+      setIsSharePasteModalOpen(true);
     } else {
       showShareNotice(
         '복사가 되지 않았어요. 화면을 캡처해서 가족에게 보내 주세요.',
@@ -1000,15 +1252,40 @@ export default function SeniorSafeSignPage() {
     }
   };
 
+  // [글씨 더 크게] 동적 타이포그래피 클래스
+  const bodySizeClass = isExtraLarge
+    ? 'text-[23px] leading-[1.68] sm:text-[25px]'
+    : 'text-[19px] leading-relaxed sm:text-[20px]';
+  const heroTitleClass = isExtraLarge
+    ? 'text-[32px] leading-[1.3] sm:text-[36px]'
+    : 'text-[28px] leading-[1.32] sm:text-[32px]';
+  const sectionTitleClass = isExtraLarge
+    ? 'text-[26px] leading-snug sm:text-[30px]'
+    : 'text-[22px] leading-snug sm:text-[24px]';
+  const cardTitleClass = isExtraLarge
+    ? 'text-[26px] leading-snug sm:text-[28px]'
+    : 'text-[22px] leading-snug';
+  const primaryBtnTextClass = isExtraLarge
+    ? 'text-[22px] sm:text-[24px]'
+    : 'text-[20px] sm:text-[21px]';
+  const secondaryBtnTextClass = isExtraLarge
+    ? 'text-[20px] sm:text-[22px]'
+    : 'text-[18px] sm:text-[19px]';
+
   const safeActiveIndex =
     photos.length > 0 ? Math.min(activeIndex, photos.length - 1) : 0;
   const activePhoto = photos[safeActiveIndex] ?? null;
   const isMaxPhotosReached = photos.length >= MAX_SENIOR_PHOTOS;
 
+  const isFullLoading =
+    activeAudioKey === 'full' && activeAudioStatus === 'loading';
+  const isFullPlaying =
+    activeAudioKey === 'full' && activeAudioStatus === 'playing';
+
   return (
     <div
       data-ui-lang="ko"
-      className="min-h-screen bg-[#F2F4F6] font-sans text-[19px] leading-relaxed text-[#191F28] sm:text-[20px]"
+      className={`min-h-screen overflow-x-clip bg-[#F2F4F6] font-sans text-[#191F28] ${bodySizeClass}`}
       style={{ wordBreak: 'keep-all', overflowWrap: 'break-word' }}
     >
       {/* 1) 카메라 바로 촬영 입력 (capture="environment") */}
@@ -1046,14 +1323,14 @@ export default function SeniorSafeSignPage() {
 
       {/* 상단 고정 헤더: SafeSign S 로고 + 일반 화면 텍스트 버튼 */}
       <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-lg items-center justify-between gap-3 px-5 py-4">
+        <div className="mx-auto flex max-w-lg items-center justify-between gap-2 px-5 py-3.5">
           <button
             type="button"
-            onClick={handleReset}
-            className="inline-flex items-center gap-2 rounded-xl py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+            onClick={handleRequestNewContract}
+            className="inline-flex min-w-0 items-center gap-2 rounded-xl py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
           >
-            <SafeSignLogo variant="mark" className="h-7 w-7" priority />
-            <span className="text-[20px] font-bold tracking-tight text-[#191F28]">
+            <SafeSignLogo variant="mark" className="h-7 w-7 shrink-0" priority />
+            <span className="truncate text-[20px] font-bold tracking-tight text-[#191F28]">
               SafeSign{' '}
               <span className="font-semibold text-[#1E3A5F]">큰글씨</span>
             </span>
@@ -1061,6 +1338,7 @@ export default function SeniorSafeSignPage() {
 
           <Link
             href="/"
+            onClick={handleHeaderHomeClick}
             className="inline-flex min-h-[44px] shrink-0 items-center rounded-xl px-2.5 text-[16px] font-semibold text-[#4E5968] transition-colors hover:bg-[#F2F4F6] hover:text-[#191F28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
           >
             일반 화면
@@ -1068,7 +1346,54 @@ export default function SeniorSafeSignPage() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-lg px-5 py-7 sm:py-10">
+      {/* 상단 컴팩트 접근성 토글 바: [글씨 더 크게] · [느리게 듣기] */}
+      <div className="mx-auto w-full max-w-lg px-5 pt-4">
+        <div
+          role="group"
+          aria-label="읽기 및 듣기 맞춤 설정"
+          className="grid grid-cols-2 gap-2.5"
+        >
+          <button
+            type="button"
+            aria-pressed={isExtraLarge}
+            onClick={() =>
+              writeStoredFlag(STORAGE_KEY_EXTRA_LARGE, !isExtraLarge)
+            }
+            className={`flex min-h-[48px] min-w-0 items-center justify-center gap-2 rounded-2xl px-3 py-2.5 text-[16px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] sm:text-[17px] ${
+              isExtraLarge
+                ? 'bg-[#1E3A5F] text-white shadow-sm'
+                : 'bg-white text-[#191F28] shadow-2xs hover:bg-[#E5E8EB]'
+            }`}
+          >
+            <Type
+              className="h-5 w-5 shrink-0"
+              strokeWidth={2.2}
+              aria-hidden="true"
+            />
+            <span>글씨 더 크게</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={isSlowTts}
+            onClick={() => writeStoredFlag(STORAGE_KEY_SLOW_TTS, !isSlowTts)}
+            className={`flex min-h-[48px] min-w-0 items-center justify-center gap-2 rounded-2xl px-3 py-2.5 text-[16px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] sm:text-[17px] ${
+              isSlowTts
+                ? 'bg-[#1E3A5F] text-white shadow-sm'
+                : 'bg-white text-[#191F28] shadow-2xs hover:bg-[#E5E8EB]'
+            }`}
+          >
+            <Gauge
+              className="h-5 w-5 shrink-0"
+              strokeWidth={2.2}
+              aria-hidden="true"
+            />
+            <span>느리게 듣기</span>
+          </button>
+        </div>
+      </div>
+
+      <main className="mx-auto w-full max-w-lg px-5 py-6 sm:py-8">
         {phase === 'idle' ? (
           /* 1. 첫 화면 (idle): 지금 사진 찍기 / 저장된 사진 고르기 / 예시 체험 */
           <section aria-label="계약서 확인 시작" className="space-y-6">
@@ -1087,11 +1412,9 @@ export default function SeniorSafeSignPage() {
                     strokeWidth={2.2}
                     aria-hidden="true"
                   />
-                  <div className="space-y-1">
-                    <p className="text-[19px] font-bold">{noticeBanner.title}</p>
-                    <p className="text-[17px] leading-relaxed text-[#191F28]">
-                      {noticeBanner.body}
-                    </p>
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-bold">{noticeBanner.title}</p>
+                    <p className="text-[#191F28]">{noticeBanner.body}</p>
                   </div>
                 </div>
               </div>
@@ -1099,12 +1422,14 @@ export default function SeniorSafeSignPage() {
 
             <div className="rounded-3xl bg-white p-6 shadow-sm sm:p-8">
               <div className="space-y-3">
-                <h1 className="text-balance text-[28px] leading-[1.32] font-bold tracking-tight text-[#191F28] sm:text-[32px]">
+                <h1
+                  className={`text-balance font-bold tracking-tight text-[#191F28] ${heroTitleClass}`}
+                >
                   사인하기 전에
                   <br />
                   사진만 찍어 보세요
                 </h1>
-                <p className="text-balance text-[19px] leading-relaxed text-[#4E5968] sm:text-[20px]">
+                <p className="text-balance text-[#4E5968]">
                   여러 장 계약서도 최대 5장까지 한 번에 보고, 쉬운 말로 크게
                   읽어드려요.
                 </p>
@@ -1115,7 +1440,7 @@ export default function SeniorSafeSignPage() {
                   type="button"
                   disabled={isProcessingPhotos}
                   onClick={() => cameraInputRef.current?.click()}
-                  className="flex min-h-[72px] w-full items-center justify-center gap-3 rounded-2xl bg-[#1E3A5F] px-6 py-4 text-[21px] font-bold tracking-tight text-white transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 sm:text-[22px]"
+                  className={`flex min-h-[72px] w-full items-center justify-center gap-3 rounded-2xl bg-[#1E3A5F] px-5 py-4 font-bold tracking-tight text-white transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 ${primaryBtnTextClass}`}
                 >
                   {isProcessingPhotos ? (
                     <Loader2
@@ -1137,7 +1462,7 @@ export default function SeniorSafeSignPage() {
                   type="button"
                   disabled={isProcessingPhotos}
                   onClick={() => galleryInputRef.current?.click()}
-                  className="flex min-h-[68px] w-full items-center justify-center gap-3 rounded-2xl bg-[#E5E8EB] px-6 py-4 text-[20px] font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 sm:text-[21px]"
+                  className={`flex min-h-[68px] w-full items-center justify-center gap-3 rounded-2xl bg-[#E5E8EB] px-5 py-4 font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 ${primaryBtnTextClass}`}
                 >
                   <Images
                     className="h-6 w-6 shrink-0"
@@ -1151,7 +1476,7 @@ export default function SeniorSafeSignPage() {
                   type="button"
                   disabled={isProcessingPhotos}
                   onClick={handleTrySample}
-                  className="flex min-h-[64px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#F8FAFC] px-6 py-4 text-[18px] font-bold tracking-tight text-[#4E5968] transition-colors hover:bg-[#EEF2F6] hover:text-[#191F28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 sm:text-[19px]"
+                  className={`flex min-h-[64px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#F8FAFC] px-5 py-4 font-bold tracking-tight text-[#4E5968] transition-colors hover:bg-[#EEF2F6] hover:text-[#191F28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 ${secondaryBtnTextClass}`}
                 >
                   <FileText
                     className="h-5 w-5 shrink-0"
@@ -1163,13 +1488,13 @@ export default function SeniorSafeSignPage() {
               </div>
             </div>
 
-            <div className="flex items-start gap-2.5 px-2 text-[15px] leading-relaxed text-[#4E5968] sm:text-[16px]">
+            <div className="flex items-start gap-2.5 px-2 text-[16px] leading-relaxed text-[#4E5968] sm:text-[17px]">
               <ShieldCheck
-                className="mt-0.5 h-5 w-5 shrink-0 text-[#1E3A5F]"
+                className="mt-1 h-5 w-5 shrink-0 text-[#1E3A5F]"
                 strokeWidth={2.2}
                 aria-hidden="true"
               />
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <p>
                   이름·주민번호·계좌번호는 종이나 포스트잇으로 가리고 두 손으로
                   찍어 주세요.
@@ -1196,13 +1521,11 @@ export default function SeniorSafeSignPage() {
                     strokeWidth={2.2}
                     aria-hidden="true"
                   />
-                  <div className="space-y-1">
-                    <p className="text-[20px] font-bold tracking-tight">
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-bold tracking-tight">
                       {noticeBanner.title}
                     </p>
-                    <p className="text-[18px] leading-relaxed text-[#191F28]">
-                      {noticeBanner.body}
-                    </p>
+                    <p className="text-[#191F28]">{noticeBanner.body}</p>
                   </div>
                 </div>
               </div>
@@ -1210,7 +1533,9 @@ export default function SeniorSafeSignPage() {
 
             <div className="rounded-3xl bg-white p-6 shadow-sm">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h1 className="text-[26px] font-bold tracking-tight text-[#191F28] sm:text-[28px]">
+                <h1
+                  className={`font-bold tracking-tight text-[#191F28] ${sectionTitleClass}`}
+                >
                   글씨가 잘 보이나요?
                 </h1>
                 <span className="text-[17px] font-bold text-[#1E3A5F]">
@@ -1218,7 +1543,7 @@ export default function SeniorSafeSignPage() {
                 </span>
               </div>
 
-              {/* 중앙 큰 미리보기 (실제 회전된 Canvas 결과 이미지 표시) */}
+              {/* 중앙 큰 미리보기 (실제 Canvas 회전 반영) */}
               <div className="relative mt-4 overflow-hidden rounded-2xl bg-[#F2F4F6] p-3">
                 {activePhoto.needsRetake ? (
                   <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-[#D92D20] px-3 py-1 text-[14px] font-bold text-white shadow-xs">
@@ -1244,7 +1569,7 @@ export default function SeniorSafeSignPage() {
                 type="button"
                 disabled={isRotating || isProcessingPhotos}
                 onClick={() => void handleRotateActivePhoto()}
-                className="mt-4 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#F2F4F6] px-5 py-3 text-[18px] font-bold text-[#191F28] transition-colors hover:bg-[#E5E8EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:opacity-60"
+                className={`mt-4 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#F2F4F6] px-5 py-3 font-bold text-[#191F28] transition-colors hover:bg-[#E5E8EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:opacity-60 ${secondaryBtnTextClass}`}
               >
                 {isRotating ? (
                   <Loader2
@@ -1308,14 +1633,14 @@ export default function SeniorSafeSignPage() {
               </div>
             </div>
 
-            {/* 편집 및 추가 버튼 영역 (높이 56px 이상) */}
+            {/* 편집 및 추가 버튼 영역 */}
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <button
                   type="button"
                   disabled={isProcessingPhotos || isRotating}
                   onClick={() => retakeInputRef.current?.click()}
-                  className="flex min-h-[60px] items-center justify-center gap-2 rounded-2xl bg-white px-3 py-3 text-[17px] font-bold text-[#191F28] shadow-sm transition-colors hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:opacity-60 sm:text-[18px]"
+                  className={`flex min-h-[60px] min-w-0 items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 font-bold text-[#191F28] shadow-sm transition-colors hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:opacity-60 ${secondaryBtnTextClass}`}
                 >
                   <Camera
                     className="h-5 w-5 shrink-0 text-[#1E3A5F]"
@@ -1329,7 +1654,7 @@ export default function SeniorSafeSignPage() {
                   type="button"
                   disabled={isProcessingPhotos || isRotating}
                   onClick={handleDeleteActivePhoto}
-                  className="flex min-h-[60px] items-center justify-center gap-2 rounded-2xl bg-white px-3 py-3 text-[17px] font-bold text-[#D92D20] shadow-sm transition-colors hover:bg-[#FFF5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D92D20] disabled:opacity-60 sm:text-[18px]"
+                  className={`flex min-h-[60px] min-w-0 items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 font-bold text-[#D92D20] shadow-sm transition-colors hover:bg-[#FFF5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D92D20] disabled:opacity-60 ${secondaryBtnTextClass}`}
                 >
                   <Trash2
                     className="h-5 w-5 shrink-0"
@@ -1340,18 +1665,18 @@ export default function SeniorSafeSignPage() {
                 </button>
               </div>
 
-              {/* 다음 장 추가 (5장이면 비활성화) */}
               {showAddPicker && !isMaxPhotosReached ? (
-                <div className="rounded-2xl bg-white p-3 shadow-sm">
-                  <p className="mb-2.5 px-1 text-[16px] font-bold text-[#4E5968]">
-                    다음 장을 어떻게 넣을까요? ({photos.length}/{MAX_SENIOR_PHOTOS}장)
+                <div className="rounded-2xl bg-white p-4 shadow-sm">
+                  <p className="mb-3 px-1 text-[17px] font-bold text-[#4E5968]">
+                    다음 장을 어떻게 넣을까요? ({photos.length}/
+                    {MAX_SENIOR_PHOTOS}장)
                   </p>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <button
                       type="button"
                       disabled={isProcessingPhotos}
                       onClick={() => cameraInputRef.current?.click()}
-                      className="flex min-h-[56px] items-center justify-center gap-2 rounded-xl bg-[#1E3A5F] px-3 text-[17px] font-bold text-white hover:bg-[#162C49]"
+                      className="flex min-h-[56px] items-center justify-center gap-2 rounded-xl bg-[#1E3A5F] px-4 py-3 text-[18px] font-bold text-white hover:bg-[#162C49]"
                     >
                       <Camera
                         className="h-5 w-5 shrink-0"
@@ -1364,7 +1689,7 @@ export default function SeniorSafeSignPage() {
                       type="button"
                       disabled={isProcessingPhotos}
                       onClick={() => galleryInputRef.current?.click()}
-                      className="flex min-h-[56px] items-center justify-center gap-2 rounded-xl bg-[#E5E8EB] px-3 text-[17px] font-bold text-[#191F28] hover:bg-[#D5D9DE]"
+                      className="flex min-h-[56px] items-center justify-center gap-2 rounded-xl bg-[#E5E8EB] px-4 py-3 text-[18px] font-bold text-[#191F28] hover:bg-[#D5D9DE]"
                     >
                       <Images
                         className="h-5 w-5 shrink-0"
@@ -1378,9 +1703,11 @@ export default function SeniorSafeSignPage() {
               ) : (
                 <button
                   type="button"
-                  disabled={isMaxPhotosReached || isProcessingPhotos || isRotating}
+                  disabled={
+                    isMaxPhotosReached || isProcessingPhotos || isRotating
+                  }
                   onClick={() => setShowAddPicker(true)}
-                  className="flex min-h-[60px] w-full items-center justify-center gap-2 rounded-2xl bg-[#E5E8EB] px-5 py-3 text-[19px] font-bold text-[#191F28] transition-colors hover:bg-[#D5D9DE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:cursor-not-allowed disabled:bg-[#E5E8EB]/60 disabled:text-[#8B95A1]"
+                  className={`flex min-h-[60px] w-full items-center justify-center gap-2 rounded-2xl bg-[#E5E8EB] px-5 py-3 font-bold text-[#191F28] transition-colors hover:bg-[#D5D9DE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:cursor-not-allowed disabled:bg-[#E5E8EB]/60 disabled:text-[#8B95A1] ${secondaryBtnTextClass}`}
                 >
                   <Plus
                     className="h-5 w-5 shrink-0"
@@ -1395,12 +1722,11 @@ export default function SeniorSafeSignPage() {
                 </button>
               )}
 
-              {/* 메인 분석 시작 버튼 */}
               <button
                 type="button"
                 disabled={isProcessingPhotos || isRotating}
                 onClick={() => void handleAnalyzePhotos()}
-                className="flex min-h-[70px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#1E3A5F] px-6 py-4 text-[21px] font-bold tracking-tight text-white shadow-sm transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-60 sm:text-[22px]"
+                className={`flex min-h-[70px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#1E3A5F] px-5 py-4 font-bold tracking-tight text-white shadow-sm transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-60 ${primaryBtnTextClass}`}
               >
                 {isProcessingPhotos ? (
                   <Loader2
@@ -1420,32 +1746,83 @@ export default function SeniorSafeSignPage() {
             </div>
           </section>
         ) : phase === 'analyzing' ? (
-          /* 3. 분석 중 화면 (analyzing) */
+          /* 3. 단계별 분석 로딩 화면 (analyzing) */
           <section
             role="status"
             aria-live="polite"
-            className="flex flex-col items-center justify-center space-y-6 rounded-3xl bg-white p-8 text-center shadow-sm sm:p-10"
+            className="space-y-6 rounded-3xl bg-white p-6 shadow-sm sm:p-8"
           >
-            <Loader2
-              className="h-12 w-12 animate-spin text-[#1E3A5F]"
-              strokeWidth={2.2}
-              aria-hidden="true"
-            />
             <div className="space-y-2">
-              <h2 className="text-balance text-[26px] font-bold tracking-tight text-[#191F28] sm:text-[28px]">
-                계약서를 꼼꼼히 읽고 있어요
-              </h2>
-              <p className="text-[19px] text-[#4E5968] sm:text-[20px]">
-                잠시만 기다려 주세요. 금방 알려드릴게요.
+              <h1
+                className={`text-balance font-bold tracking-tight text-[#191F28] ${sectionTitleClass}`}
+              >
+                계약서를 꼼꼼히 확인하고 있어요
+              </h1>
+              <p className="text-[#4E5968]">
+                화면을 닫지 말고 잠시만 기다려 주세요.
               </p>
             </div>
+
+            <ol className="space-y-3">
+              {ANALYZING_STEPS.map((label, idx) => {
+                const isDone = idx < analyzingStep;
+                const isActive = idx === analyzingStep;
+
+                return (
+                  <li
+                    key={label}
+                    className={`flex items-start gap-3.5 rounded-2xl p-4 transition-colors ${
+                      isActive
+                        ? 'bg-[#EEF2F6] text-[#191F28]'
+                        : isDone
+                          ? 'bg-[#ECFDF3]/70 text-[#067647]'
+                          : 'bg-[#F8FAFC] text-[#8B95A1]'
+                    }`}
+                  >
+                    {isDone ? (
+                      <CheckCircle2
+                        className="mt-0.5 h-6 w-6 shrink-0 text-[#067647]"
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
+                    ) : isActive ? (
+                      <Loader2
+                        className="mt-0.5 h-6 w-6 shrink-0 animate-spin text-[#1E3A5F]"
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Circle
+                        className="mt-0.5 h-6 w-6 shrink-0 text-[#B0B8C1]"
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span
+                      className={`min-w-0 font-bold leading-snug ${
+                        isActive ? 'text-[#1E3A5F]' : ''
+                      }`}
+                    >
+                      {label}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+
+            {isAnalyzingLong ? (
+              <p className="rounded-2xl bg-[#FFF8E6] px-4 py-3.5 text-center font-bold text-[#B45309]">
+                거의 다 됐어요. 조금만 기다려 주세요.
+              </p>
+            ) : null}
+
             {photos[0] ? (
-              <div className="w-full max-w-xs overflow-hidden rounded-2xl bg-[#F2F4F6] p-2">
+              <div className="mx-auto w-full max-w-xs overflow-hidden rounded-2xl bg-[#F2F4F6] p-2.5 text-center">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={photos[0].previewUrl}
                   alt="확인 중인 계약서 사진"
-                  className="max-h-52 w-full rounded-xl object-contain"
+                  className="mx-auto max-h-44 w-full rounded-xl object-contain"
                 />
                 {photos.length > 1 ? (
                   <p className="mt-2 text-[15px] font-semibold text-[#4E5968]">
@@ -1456,7 +1833,7 @@ export default function SeniorSafeSignPage() {
             ) : null}
           </section>
         ) : phase === 'result' && result ? (
-          /* 4. 결과 화면 (result): 기존 TTS·신호등 배너·조항 카드·가족 공유 그대로 유지 */
+          /* 4. 결과 화면 (result): 전체 듣기 + 신호등 배너 + 카드별 듣기 + 가족 공유 */
           <section aria-label="계약서 확인 결과" className="space-y-5">
             {isSampleRun ? (
               <p className="px-1 text-[16px] font-semibold text-[#1E3A5F]">
@@ -1464,21 +1841,21 @@ export default function SeniorSafeSignPage() {
               </p>
             ) : null}
 
-            {/* 최상단: 큰 소리로 읽어주기 (/api/tts SunHiNeural + 브라우저 TTS 자동 폴백) */}
+            {/* 최상단: 전체 큰 소리로 읽어주기 */}
             <div className="space-y-2">
               <button
                 type="button"
-                onClick={() => void handleToggleSpeech()}
-                disabled={ttsState === 'loading'}
-                aria-busy={ttsState === 'loading'}
-                aria-pressed={ttsState === 'playing'}
-                className={`flex min-h-[70px] w-full items-center justify-center gap-3 rounded-2xl px-6 py-4 text-[21px] font-bold tracking-tight text-white shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-90 sm:text-[22px] ${
-                  ttsState === 'playing'
+                onClick={handleToggleFullSpeech}
+                disabled={isFullLoading}
+                aria-busy={isFullLoading}
+                aria-pressed={isFullPlaying}
+                className={`flex min-h-[70px] w-full items-center justify-center gap-3 rounded-2xl px-5 py-4 font-bold tracking-tight text-white shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-90 ${primaryBtnTextClass} ${
+                  isFullPlaying
                     ? 'bg-[#D92D20] hover:bg-[#B42318] focus-visible:ring-[#D92D20]'
                     : 'bg-[#1E3A5F] hover:bg-[#162C49] focus-visible:ring-[#1E3A5F]'
                 }`}
               >
-                {ttsState === 'loading' ? (
+                {isFullLoading ? (
                   <>
                     <Loader2
                       className="h-6 w-6 shrink-0 animate-spin"
@@ -1487,7 +1864,7 @@ export default function SeniorSafeSignPage() {
                     />
                     <span>목소리 준비 중...</span>
                   </>
-                ) : ttsState === 'playing' ? (
+                ) : isFullPlaying ? (
                   <>
                     <Square
                       className="h-5 w-5 shrink-0 fill-current"
@@ -1540,28 +1917,34 @@ export default function SeniorSafeSignPage() {
                       />
                     )}
                     <h1
-                      className={`text-balance text-[25px] leading-[1.35] font-bold tracking-tight sm:text-[28px] ${traffic.titleClass}`}
+                      className={`min-w-0 text-balance font-bold tracking-tight ${heroTitleClass} ${traffic.titleClass}`}
                     >
                       {traffic.headline}
                     </h1>
                   </div>
-                  <p className="mt-4 text-[19px] leading-relaxed text-[#191F28] sm:text-[20px]">
-                    {result.summary}
-                  </p>
+                  <p className="mt-4 text-[#191F28]">{result.summary}</p>
                 </div>
               );
             })()}
 
-            {/* 핵심 확인 항목 카드 (최대 3개) */}
+            {/* 핵심 확인 항목 카드 (최대 3개 + 카드별 [이 부분만 듣기]) */}
             {result.clauses.length > 0 ? (
               <div className="space-y-4 pt-1">
-                <h2 className="px-1 text-[22px] font-bold tracking-tight text-[#191F28] sm:text-[24px]">
+                <h2
+                  className={`px-1 font-bold tracking-tight text-[#191F28] ${sectionTitleClass}`}
+                >
                   꼭 살펴보실 내용 {Math.min(result.clauses.length, 3)}가지
                 </h2>
 
                 {result.clauses.slice(0, 3).map((clause, idx) => {
                   const style = RISK_STYLE_MAP[clause.riskLevel];
                   const isCopied = copiedClauseId === clause.id;
+                  const isCardLoading =
+                    activeAudioKey === clause.id &&
+                    activeAudioStatus === 'loading';
+                  const isCardPlaying =
+                    activeAudioKey === clause.id &&
+                    activeAudioStatus === 'playing';
 
                   return (
                     <article
@@ -1570,29 +1953,31 @@ export default function SeniorSafeSignPage() {
                     >
                       <div className="flex items-center gap-2.5">
                         <span
-                          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[15px] font-bold ${style.numberClass}`}
+                          className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[16px] font-bold ${style.numberClass}`}
                         >
                           {idx + 1}
                         </span>
                         <span
-                          className={`text-[15px] font-bold ${style.tagClass}`}
+                          className={`text-[16px] font-bold ${style.tagClass}`}
                         >
                           {style.label}
                         </span>
                       </div>
 
-                      <h3 className="mt-3 text-[22px] leading-snug font-bold tracking-tight text-[#191F28]">
+                      <h3
+                        className={`mt-3 font-bold tracking-tight text-[#191F28] ${cardTitleClass}`}
+                      >
                         {clause.clauseTitle}
                       </h3>
 
-                      <p className="mt-3 text-[19px] leading-relaxed text-[#333D4B] sm:text-[20px]">
+                      <p className="mt-3 text-[#333D4B]">
                         {clause.plainExplanation}
                       </p>
 
                       {clause.politeMessage ? (
                         <div className="mt-5 rounded-2xl bg-[#F8FAFC] p-4">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-[15px] font-bold text-[#1E3A5F]">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[16px] font-bold text-[#1E3A5F]">
                               이렇게 여쭤보세요
                             </p>
                             <button
@@ -1603,7 +1988,7 @@ export default function SeniorSafeSignPage() {
                                   clause.politeMessage ?? '',
                                 )
                               }
-                              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-[14px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
+                              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
                                 isCopied
                                   ? 'bg-[#1E3A5F] text-white'
                                   : 'bg-white text-[#333D4B] shadow-2xs hover:bg-[#E5E8EB]'
@@ -1630,23 +2015,66 @@ export default function SeniorSafeSignPage() {
                               )}
                             </button>
                           </div>
-                          <p className="mt-2.5 text-[18px] leading-relaxed text-[#191F28] sm:text-[19px]">
+                          <p className="mt-2.5 text-[#191F28]">
                             “{clause.politeMessage}”
                           </p>
                         </div>
                       ) : null}
+
+                      {/* 카드별 [이 부분만 듣기] / [멈추기] 버튼 */}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleClauseSpeech(clause)}
+                        disabled={isCardLoading}
+                        aria-busy={isCardLoading}
+                        aria-pressed={isCardPlaying}
+                        className={`mt-4 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:cursor-wait disabled:opacity-80 ${secondaryBtnTextClass} ${
+                          isCardPlaying
+                            ? 'bg-[#D92D20] text-white hover:bg-[#B42318]'
+                            : 'bg-[#F2F4F6] text-[#1E3A5F] hover:bg-[#E5E8EB]'
+                        }`}
+                      >
+                        {isCardLoading ? (
+                          <>
+                            <Loader2
+                              className="h-5 w-5 shrink-0 animate-spin"
+                              strokeWidth={2.2}
+                              aria-hidden="true"
+                            />
+                            <span>목소리 준비 중...</span>
+                          </>
+                        ) : isCardPlaying ? (
+                          <>
+                            <Square
+                              className="h-4 w-4 shrink-0 fill-current"
+                              strokeWidth={2.2}
+                              aria-hidden="true"
+                            />
+                            <span>멈추기</span>
+                          </>
+                        ) : (
+                          <>
+                            <Volume2
+                              className="h-5 w-5 shrink-0"
+                              strokeWidth={2.2}
+                              aria-hidden="true"
+                            />
+                            <span>이 부분만 듣기</span>
+                          </>
+                        )}
+                      </button>
                     </article>
                   );
                 })}
               </div>
             ) : null}
 
-            {/* 가족 공유 알림 배너 */}
+            {/* 공유 확인 알림 (네이티브 공유 완료 또는 복사 실패 시) */}
             {shareNotice ? (
               <div
                 role="status"
                 aria-live="polite"
-                className="rounded-2xl bg-[#1E3A5F] p-5 text-center text-[19px] font-bold text-white shadow-sm sm:text-[20px]"
+                className="rounded-2xl bg-[#1E3A5F] p-5 text-center font-bold text-white shadow-sm"
               >
                 {shareNotice}
               </div>
@@ -1657,7 +2085,7 @@ export default function SeniorSafeSignPage() {
               <button
                 type="button"
                 onClick={() => void handleShareFamily()}
-                className="flex min-h-[70px] w-full items-center justify-center gap-3 rounded-2xl bg-[#FEE500] px-6 py-4 text-[21px] font-bold tracking-tight text-[#191F28] shadow-sm transition-colors hover:bg-[#F5DC00] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#191F28] focus-visible:ring-offset-2 sm:text-[22px]"
+                className={`flex min-h-[70px] w-full items-center justify-center gap-3 rounded-2xl bg-[#FEE500] px-5 py-4 font-bold tracking-tight text-[#191F28] shadow-sm transition-colors hover:bg-[#F5DC00] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#191F28] focus-visible:ring-offset-2 ${primaryBtnTextClass}`}
               >
                 <Share2
                   className="h-6 w-6 shrink-0"
@@ -1669,19 +2097,19 @@ export default function SeniorSafeSignPage() {
 
               <button
                 type="button"
-                onClick={handleReset}
-                className="flex min-h-[64px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#E5E8EB] px-6 py-4 text-[19px] font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] sm:text-[20px]"
+                onClick={handleRequestNewContract}
+                className={`flex min-h-[64px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#E5E8EB] px-5 py-4 font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] ${secondaryBtnTextClass}`}
               >
                 <RotateCcw
                   className="h-5 w-5 shrink-0"
                   strokeWidth={2.2}
                   aria-hidden="true"
                 />
-                <span>다른 계약서 확인하기</span>
+                <span>다른 계약서 사진 찍기</span>
               </button>
             </div>
 
-            <div className="flex items-start justify-center gap-2 px-2 pt-2 text-[15px] leading-relaxed text-[#6B7684]">
+            <div className="flex items-start justify-center gap-2 px-2 pt-2 text-[15px] leading-relaxed text-[#6B7684] sm:text-[16px]">
               <ShieldCheck
                 className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7684]"
                 strokeWidth={2.2}
@@ -1695,6 +2123,112 @@ export default function SeniorSafeSignPage() {
           </section>
         ) : null}
       </main>
+
+      {/* 실수 방지 모달: 결과 화면 이탈·초기화 확인 */}
+      {closeGuardTarget ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-5"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setCloseGuardTarget(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="senior-close-guard-title"
+            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl sm:p-7"
+          >
+            <h2
+              id="senior-close-guard-title"
+              className={`font-bold tracking-tight text-[#191F28] ${sectionTitleClass}`}
+            >
+              지금 보신 결과를 닫을까요?
+            </h2>
+            <p className="mt-3 text-[#4E5968]">
+              화면을 나가면 지금 확인한 내용은 사라져요.
+            </p>
+
+            <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setCloseGuardTarget(null)}
+                className={`flex min-h-[58px] items-center justify-center rounded-2xl bg-[#E5E8EB] px-4 py-3 font-bold text-[#191F28] transition-colors hover:bg-[#D5D9DE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${secondaryBtnTextClass}`}
+              >
+                계속 보기
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmCloseGuard}
+                className={`flex min-h-[58px] items-center justify-center rounded-2xl bg-[#1E3A5F] px-4 py-3 font-bold text-white transition-colors hover:bg-[#162C49] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${secondaryBtnTextClass}`}
+              >
+                {closeGuardTarget === 'home' ? '네, 이동하기' : '네, 새로 찍기'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 가족 공유 클립보드 폴백: 큰 2단계 붙여넣기 안내 모달 */}
+      {isSharePasteModalOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-5"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setIsSharePasteModalOpen(false);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="senior-share-paste-title"
+            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl sm:p-7"
+          >
+            <div className="flex items-center gap-2.5 text-[#067647]">
+              <CheckCircle2
+                className="h-7 w-7 shrink-0"
+                strokeWidth={2.2}
+                aria-hidden="true"
+              />
+              <h2
+                id="senior-share-paste-title"
+                className={`font-bold tracking-tight text-[#191F28] ${sectionTitleClass}`}
+              >
+                결과가 복사되었어요!
+              </h2>
+            </div>
+
+            <ol className="mt-5 space-y-3 rounded-2xl bg-[#F8FAFC] p-4 text-[#191F28]">
+              <li className="flex items-start gap-2.5">
+                <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] text-[15px] font-bold text-white">
+                  1
+                </span>
+                <span className="min-w-0 font-semibold">
+                  가족과 나누는 카카오톡 방을 열어 주세요.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] text-[15px] font-bold text-white">
+                  2
+                </span>
+                <span className="min-w-0 font-semibold">
+                  글 쓰는 칸을 2초간 꾹 누른 뒤 [붙여넣기]를 눌러 주세요.
+                </span>
+              </li>
+            </ol>
+
+            <button
+              type="button"
+              onClick={() => setIsSharePasteModalOpen(false)}
+              className={`mt-6 flex min-h-[62px] w-full items-center justify-center rounded-2xl bg-[#1E3A5F] px-5 py-3.5 font-bold text-white transition-colors hover:bg-[#162C49] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${primaryBtnTextClass}`}
+            >
+              확인했어요
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

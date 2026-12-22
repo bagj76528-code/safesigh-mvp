@@ -1,4 +1,11 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  userScalable: true,
+  themeColor: '#F2F4F6',
+};
 
 export const metadata: Metadata = {
   title: '세이프사인 큰글씨 — 어르신 계약서 사진 확인',
