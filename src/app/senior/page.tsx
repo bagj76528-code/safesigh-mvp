@@ -14,22 +14,35 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  FileText,
+  Images,
   Loader2,
+  Plus,
   RotateCcw,
+  RotateCw,
   Share2,
   ShieldCheck,
   Square,
+  Trash2,
   Volume2,
 } from 'lucide-react';
 import { SafeSignLogo } from '@/components/SafeSignLogo';
-import { resizeImageToBase64 } from '@/utils/imageResize';
 import { copyTextWithFallback } from '@/lib/clipboard';
 import { redactPii } from '@/lib/redactPii';
+import {
+  MAX_SENIOR_PHOTOS,
+  prepareSeniorPhotosForUpload,
+  processSeniorPhotoFile,
+  revokePhotoPreviewUrl,
+  rotateSeniorPhoto90,
+  type SeniorPhotoItem,
+} from '@/utils/seniorImage';
 import type {
   AnalyzeRequest,
   ContractAnalysisResult,
   OverallStatus,
   RiskLevel,
+  UnreadableReason,
 } from '@/types/contract';
 
 const SENIOR_SAMPLE_CONTRACT = `부동산(원룸) 임대차 계약서
@@ -38,9 +51,16 @@ const SENIOR_SAMPLE_CONTRACT = `부동산(원룸) 임대차 계약서
 제2조 (수리 및 원상복구) 퇴실 시 도배, 장판, 벽지 변색 등 모든 생활 흔적에 대한 수리비는 임차인이 전액 부담하며 보증금에서 공제한다.
 제3조 (중도 해지) 임차인이 계약 기간 중 이사할 경우, 남은 기간의 월세 전액과 중개수수료를 위약금으로 지급한다.`;
 
-type SeniorPhase = 'idle' | 'loading' | 'success' | 'error';
+type SeniorPhase = 'idle' | 'review' | 'analyzing' | 'result';
 type TtsState = 'idle' | 'loading' | 'playing';
 
+interface NoticeBanner {
+  tone: 'danger' | 'info';
+  title: string;
+  body: string;
+}
+
+const ANALYZE_TIMEOUT_MS = 50_000;
 const CLIENT_TTS_TIMEOUT_MS = 14_000;
 const CLAUSE_ORDINALS = [
   '첫 번째로 확인하실 내용입니다.',
@@ -102,6 +122,37 @@ const RISK_STYLE_MAP: Record<
     label: '안심',
     numberClass: 'bg-[#ECFDF3] text-[#067647]',
     tagClass: 'text-[#067647]',
+  },
+};
+
+const UNREADABLE_REASON_COPY: Record<
+  UnreadableReason,
+  { title: string; guide: string }
+> = {
+  blurry: {
+    title: '사진이 흐려서 글자가 잘 안 보여요',
+    guide:
+      '두 손으로 폰을 고정하고 글자에 초점이 맞은 뒤 다시 찍어 주세요.',
+  },
+  dark: {
+    title: '사진이 어두워서 글자가 잘 안 보여요',
+    guide: '밝은 조명 아래로 옮겨서 그림자가 지지 않게 다시 찍어 주세요.',
+  },
+  glare: {
+    title: '빛이 반사되어 글자가 가려졌어요',
+    guide: '조명이 종이에 비치지 않도록 각도를 살짝 바꿔 다시 찍어 주세요.',
+  },
+  cutoff: {
+    title: '계약서 끝부분이 잘렸어요',
+    guide: '종이 네 모서리와 작은 글씨가 모두 들어오게 다시 찍어 주세요.',
+  },
+  low_res: {
+    title: '작은 글씨가 선명하지 않아요',
+    guide: '글자가 크게 보이도록 조금 더 가까이서 찍어 주세요.',
+  },
+  mixed: {
+    title: '글자를 읽기 어려운 사진이 있어요',
+    guide: '밝은 곳에서 흔들리지 않게 붉게 표시된 장을 다시 찍어 주세요.',
   },
 };
 
@@ -216,23 +267,37 @@ function buildFamilyShareText(
 
 export default function SeniorSafeSignPage() {
   const [phase, setPhase] = useState<SeniorPhase>('idle');
+  const [photos, setPhotos] = useState<SeniorPhotoItem[]>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [showAddPicker, setShowAddPicker] = useState(false);
+  const [isProcessingPhotos, setIsProcessingPhotos] = useState(false);
+  const [isRotating, setIsRotating] = useState(false);
+
   const [result, setResult] = useState<ContractAnalysisResult | null>(null);
   const [isSampleRun, setIsSampleRun] = useState(false);
-  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [noticeBanner, setNoticeBanner] = useState<NoticeBanner | null>(null);
+
   const [ttsState, setTtsState] = useState<TtsState>('idle');
   const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [ttsNotice, setTtsNotice] = useState<string | null>(null);
   const [copiedClauseId, setCopiedClauseId] = useState<string | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const previewUrlRef = useRef<string | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const retakeInputRef = useRef<HTMLInputElement | null>(null);
+
+  const photosRef = useRef<SeniorPhotoItem[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const cachedAudioUrlRef = useRef<string | null>(null);
   const ttsAbortRef = useRef<AbortController | null>(null);
+  const analyzeAbortRef = useRef<AbortController | null>(null);
   const inFlightRef = useRef(false);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    photosRef.current = photos;
+  }, [photos]);
 
   const stopPlayback = useCallback(() => {
     if (ttsAbortRef.current) {
@@ -269,12 +334,19 @@ export default function SeniorSafeSignPage() {
     }
   }, [stopPlayback]);
 
+  const revokeAllPhotos = useCallback((items: readonly SeniorPhotoItem[]) => {
+    for (const item of items) {
+      revokePhotoPreviewUrl(item.previewUrl);
+    }
+  }, []);
+
   useEffect(() => {
     return () => {
-      clearCachedAudio();
-      if (previewUrlRef.current) {
-        URL.revokeObjectURL(previewUrlRef.current);
+      if (analyzeAbortRef.current) {
+        analyzeAbortRef.current.abort();
       }
+      clearCachedAudio();
+      revokeAllPhotos(photosRef.current);
       if (noticeTimerRef.current) {
         clearTimeout(noticeTimerRef.current);
       }
@@ -282,7 +354,7 @@ export default function SeniorSafeSignPage() {
         clearTimeout(copyTimerRef.current);
       }
     };
-  }, [clearCachedAudio]);
+  }, [clearCachedAudio, revokeAllPhotos]);
 
   const showShareNotice = useCallback((message: string) => {
     setShareNotice(message);
@@ -295,25 +367,234 @@ export default function SeniorSafeSignPage() {
     }, 6000);
   }, []);
 
-  const clearPreviewUrl = useCallback(() => {
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current);
-      previewUrlRef.current = null;
+  const handleReset = useCallback(() => {
+    if (analyzeAbortRef.current) {
+      analyzeAbortRef.current.abort();
+      analyzeAbortRef.current = null;
     }
-    setPhotoPreviewUrl(null);
-  }, []);
+    inFlightRef.current = false;
+    clearCachedAudio();
+    revokeAllPhotos(photosRef.current);
+    setPhotos([]);
+    setActiveIndex(0);
+    setShowAddPicker(false);
+    setResult(null);
+    setNoticeBanner(null);
+    setShareNotice(null);
+    setTtsNotice(null);
+    setCopiedClauseId(null);
+    setIsSampleRun(false);
+    setPhase('idle');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [clearCachedAudio, revokeAllPhotos]);
 
-  const runAnalysis = useCallback(
-    async (payload: AnalyzeRequest, sampleFlag: boolean) => {
+  const handleAddFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) {
+      // 파일 선택 취소 시 무반응
+      return;
+    }
+
+    const currentPhotos = photosRef.current;
+    const remainingSlots = MAX_SENIOR_PHOTOS - currentPhotos.length;
+
+    if (remainingSlots <= 0) {
+      setNoticeBanner({
+        tone: 'info',
+        title: `사진은 최대 ${MAX_SENIOR_PHOTOS}장까지 올릴 수 있어요`,
+        body: '다른 사진을 넣으시려면 먼저 한 장을 지워 주세요.',
+      });
+      setShowAddPicker(false);
+      return;
+    }
+
+    const selectedFiles = Array.from(fileList);
+    const wasTruncated = selectedFiles.length > remainingSlots;
+    const filesToProcess = selectedFiles.slice(0, remainingSlots);
+
+    setIsProcessingPhotos(true);
+    setShowAddPicker(false);
+
+    const addedItems: SeniorPhotoItem[] = [];
+    let failedCount = 0;
+
+    try {
+      for (const file of filesToProcess) {
+        try {
+          const item = await processSeniorPhotoFile(file);
+          addedItems.push(item);
+        } catch {
+          failedCount += 1;
+        }
+      }
+
+      if (addedItems.length === 0) {
+        setNoticeBanner({
+          tone: 'danger',
+          title: '사진을 열지 못했어요',
+          body: 'JPG/PNG로 고르거나 직접 찍어 주세요.',
+        });
+        return;
+      }
+
+      const nextPhotos = [...currentPhotos, ...addedItems];
+      setPhotos(nextPhotos);
+      setActiveIndex(currentPhotos.length);
+      setResult(null);
+      setIsSampleRun(false);
+      setPhase('review');
+
+      if (failedCount > 0) {
+        setNoticeBanner({
+          tone: 'danger',
+          title: '일부 사진을 열지 못했어요',
+          body: '읽지 못한 파일은 빼고 담았어요. JPG/PNG로 고르거나 직접 찍어 주세요.',
+        });
+      } else if (wasTruncated) {
+        setNoticeBanner({
+          tone: 'info',
+          title: `최대 ${MAX_SENIOR_PHOTOS}장까지만 담았어요`,
+          body: `한 번에 ${MAX_SENIOR_PHOTOS}장까지 확인할 수 있어 앞의 ${MAX_SENIOR_PHOTOS}장만 넣었어요.`,
+        });
+      } else {
+        setNoticeBanner(null);
+      }
+
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    } finally {
+      setIsProcessingPhotos(false);
+    }
+  };
+
+  const handleCameraChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    // 같은 사진 재선택 버그 방지를 위해 즉시 초기화
+    event.target.value = '';
+    void handleAddFiles(files);
+  };
+
+  const handleGalleryChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    event.target.value = '';
+    void handleAddFiles(files);
+  };
+
+  const handleRetakeChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const currentPhotos = photosRef.current;
+    const targetIndex = Math.min(activeIndex, currentPhotos.length - 1);
+    const targetPhoto = currentPhotos[targetIndex];
+    if (!targetPhoto) return;
+
+    setIsProcessingPhotos(true);
+    try {
+      const replacement = await processSeniorPhotoFile(file, {
+        existingId: targetPhoto.id,
+      });
+
+      const nextPhotos = currentPhotos.map((item, idx) =>
+        idx === targetIndex ? replacement : item,
+      );
+      setPhotos(nextPhotos);
+      revokePhotoPreviewUrl(targetPhoto.previewUrl);
+
+      const stillNeedsRetake = nextPhotos.some((item) => item.needsRetake);
+      if (!stillNeedsRetake) {
+        setNoticeBanner(null);
+      }
+    } catch {
+      setNoticeBanner({
+        tone: 'danger',
+        title: '사진을 열지 못했어요',
+        body: 'JPG/PNG로 고르거나 직접 찍어 주세요.',
+      });
+    } finally {
+      setIsProcessingPhotos(false);
+    }
+  };
+
+  const handleRotateActivePhoto = async () => {
+    if (isRotating || isProcessingPhotos || phase !== 'review') return;
+    const currentPhotos = photosRef.current;
+    const targetIndex = Math.min(activeIndex, currentPhotos.length - 1);
+    const targetPhoto = currentPhotos[targetIndex];
+    if (!targetPhoto) return;
+
+    setIsRotating(true);
+    try {
+      const rotated = await rotateSeniorPhoto90(targetPhoto);
+      setPhotos((prev) =>
+        prev.map((item, idx) => (idx === targetIndex ? rotated : item)),
+      );
+      revokePhotoPreviewUrl(targetPhoto.previewUrl);
+    } catch {
+      setNoticeBanner({
+        tone: 'danger',
+        title: '사진을 돌리지 못했어요',
+        body: '잠시 후 다시 눌러 보시거나 사진을 다시 찍어 주세요.',
+      });
+    } finally {
+      setIsRotating(false);
+    }
+  };
+
+  const handleDeleteActivePhoto = () => {
+    if (isRotating || isProcessingPhotos) return;
+    const currentPhotos = photosRef.current;
+    if (currentPhotos.length === 0) return;
+
+    const targetIndex = Math.min(activeIndex, currentPhotos.length - 1);
+    const removed = currentPhotos[targetIndex];
+    if (removed) {
+      revokePhotoPreviewUrl(removed.previewUrl);
+    }
+
+    const nextPhotos = currentPhotos.filter((_, idx) => idx !== targetIndex);
+    setPhotos(nextPhotos);
+    setShowAddPicker(false);
+
+    if (nextPhotos.length === 0) {
+      setActiveIndex(0);
+      setNoticeBanner(null);
+      setPhase('idle');
+      return;
+    }
+
+    setActiveIndex(Math.min(targetIndex, nextPhotos.length - 1));
+    if (!nextPhotos.some((item) => item.needsRetake)) {
+      setNoticeBanner(null);
+    }
+  };
+
+  const callAnalyzeApi = useCallback(
+    async (
+      payload: AnalyzeRequest,
+      sampleFlag: boolean,
+      photoCount: number,
+    ) => {
       if (inFlightRef.current) return;
       inFlightRef.current = true;
       clearCachedAudio();
-      setPhase('loading');
-      setErrorMessage(null);
+      setPhase('analyzing');
+      setNoticeBanner(null);
       setShareNotice(null);
       setTtsNotice(null);
       setCopiedClauseId(null);
       setIsSampleRun(sampleFlag);
+
+      const controller = new AbortController();
+      analyzeAbortRef.current = controller;
+      let timedOut = false;
+      const timeoutId = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, ANALYZE_TIMEOUT_MS);
 
       try {
         const response = await fetch('/api/analyze-contract', {
@@ -325,6 +606,7 @@ export default function SeniorSafeSignPage() {
             jurisdiction: 'KR',
             mode: 'senior',
           } satisfies AnalyzeRequest),
+          signal: controller.signal,
         });
 
         let parsed: unknown = null;
@@ -336,106 +618,194 @@ export default function SeniorSafeSignPage() {
 
         if (!response.ok) {
           const apiErr = extractErrorMessage(parsed);
-          setErrorMessage(
-            apiErr ??
-              '계약서를 읽는 중에 잠시 문제가 생겼어요. 조금 뒤에 다시 눌러 주세요.',
-          );
-          setPhase('error');
+          setNoticeBanner({
+            tone: 'danger',
+            title: '잠시 확인이 어려웠어요',
+            body:
+              apiErr ??
+              '계약서를 읽는 중에 잠시 문제가 생겼어요. 사진은 그대로 남아 있으니 다시 눌러 주세요.',
+          });
+          setPhase(sampleFlag ? 'idle' : 'review');
           return;
         }
 
         if (!isContractAnalysisResult(parsed)) {
-          setErrorMessage('결과를 불러오지 못했어요. 다시 한 번 눌러 주세요.');
-          setPhase('error');
+          setNoticeBanner({
+            tone: 'danger',
+            title: '결과를 불러오지 못했어요',
+            body: '사진은 그대로 남아 있어요. 다시 한 번 눌러 주세요.',
+          });
+          setPhase(sampleFlag ? 'idle' : 'review');
           return;
         }
 
+        // 판독 불가 게이트: 정상 사진 보존 + 문제 페이지 표시 및 자동 이동
+        if (
+          parsed.readability === 'unreadable' ||
+          parsed.status === 'UNREADABLE'
+        ) {
+          if (sampleFlag) {
+            setNoticeBanner({
+              tone: 'danger',
+              title: '예시 계약서를 불러오지 못했어요',
+              body: '잠시 후 다시 눌러 주세요.',
+            });
+            setPhase('idle');
+            return;
+          }
+
+          const reasonKey: UnreadableReason =
+            parsed.unreadableReason ?? 'mixed';
+          const reasonCopy = UNREADABLE_REASON_COPY[reasonKey];
+          const validPages = (parsed.unreadablePages ?? []).filter(
+            (page) => page >= 1 && page <= photoCount,
+          );
+          const flaggedPages =
+            validPages.length > 0
+              ? validPages
+              : Array.from({ length: photoCount }, (_, idx) => idx + 1);
+
+          setPhotos((prev) =>
+            prev.map((item, idx) => {
+              const pageNum = idx + 1;
+              const isFlagged = flaggedPages.includes(pageNum);
+              return {
+                ...item,
+                needsRetake: isFlagged,
+                retakeReason: isFlagged ? reasonCopy.title : undefined,
+              };
+            }),
+          );
+
+          const firstFlaggedIndex = Math.max(
+            0,
+            Math.min(photoCount - 1, flaggedPages[0] - 1),
+          );
+          setActiveIndex(firstFlaggedIndex);
+
+          const pageSummary =
+            photoCount > 1 && validPages.length > 0
+              ? `${validPages.map((p) => `${p}번째 장`).join(', ')}을 다시 찍어 주세요. `
+              : '';
+
+          setNoticeBanner({
+            tone: 'danger',
+            title: reasonCopy.title,
+            body: `${pageSummary}${reasonCopy.guide}`,
+          });
+          setPhase('review');
+          if (typeof window !== 'undefined') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+          return;
+        }
+
+        // 계약서 아님 게이트: 사진 유지한 채 review 복귀
+        if (
+          parsed.readability === 'not_contract' ||
+          parsed.status === 'NOT_A_CONTRACT'
+        ) {
+          setNoticeBanner({
+            tone: 'danger',
+            title: '계약서 사진이 아닌 것 같아요',
+            body: '계약서 내용이 잘 보이도록 사진을 바꾸거나 다시 찍어 주세요.',
+          });
+          setPhase(sampleFlag ? 'idle' : 'review');
+          if (typeof window !== 'undefined') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+          return;
+        }
+
+        // 정상 분석 완료
+        setPhotos((prev) =>
+          prev.map((item) => ({
+            ...item,
+            needsRetake: false,
+            retakeReason: undefined,
+          })),
+        );
         setResult(parsed);
-        setPhase('success');
+        setPhase('result');
         if (typeof window !== 'undefined') {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
       } catch {
-        setErrorMessage(
-          '인터넷 연결이 불안정해요. 연결을 확인하고 다시 시도해 주세요.',
-        );
-        setPhase('error');
+        if (controller.signal.aborted && !timedOut) {
+          return;
+        }
+        setNoticeBanner({
+          tone: 'danger',
+          title: timedOut
+            ? '확인 시간이 조금 길어졌어요'
+            : '인터넷 연결이 불안정해요',
+          body: timedOut
+            ? '사진은 그대로 남아 있어요. 아래 버튼을 눌러 다시 확인해 주세요.'
+            : '연결을 확인하신 뒤 그대로 다시 눌러 주세요.',
+        });
+        setPhase(sampleFlag ? 'idle' : 'review');
       } finally {
+        clearTimeout(timeoutId);
+        if (analyzeAbortRef.current === controller) {
+          analyzeAbortRef.current = null;
+        }
         inFlightRef.current = false;
       }
     },
     [clearCachedAudio],
   );
 
-  const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      setErrorMessage(
-        '사진 파일만 올릴 수 있어요. 계약서를 사진으로 찍어 주세요.',
-      );
-      setPhase('error');
+  const handleAnalyzePhotos = async () => {
+    if (
+      inFlightRef.current ||
+      isProcessingPhotos ||
+      isRotating ||
+      photos.length === 0
+    ) {
       return;
     }
 
-    clearPreviewUrl();
-    const objectUrl = URL.createObjectURL(file);
-    previewUrlRef.current = objectUrl;
-    setPhotoPreviewUrl(objectUrl);
+    setShowAddPicker(false);
 
     try {
-      const resized = await resizeImageToBase64(file);
-      await runAnalysis(
+      const prepared = await prepareSeniorPhotosForUpload(photos);
+      await callAnalyzeApi(
         {
           category: 'GENERAL',
-          imageBase64: resized.base64Data,
-          imageMimeType: resized.mimeType,
+          images: prepared.images,
         },
         false,
+        photos.length,
       );
     } catch (err) {
-      const msg =
+      const message =
         err instanceof Error && err.message.trim().length > 0
           ? err.message
-          : '사진을 불러오지 못했어요. 밝은 곳에서 다시 찍어 주세요.';
-      setErrorMessage(msg);
-      setPhase('error');
+          : '사진을 준비하는 중 문제가 생겼어요. 다시 시도해 주세요.';
+      setNoticeBanner({
+        tone: 'danger',
+        title: '사진을 보낼 수 없어요',
+        body: message,
+      });
+      setPhase('review');
     }
   };
 
-  const handleOpenCamera = () => {
-    if (phase === 'loading') return;
-    fileInputRef.current?.click();
-  };
-
   const handleTrySample = () => {
-    if (phase === 'loading') return;
-    clearPreviewUrl();
+    if (inFlightRef.current || isProcessingPhotos) return;
+    revokeAllPhotos(photosRef.current);
+    setPhotos([]);
+    setActiveIndex(0);
+    setShowAddPicker(false);
     const sanitized = redactPii(SENIOR_SAMPLE_CONTRACT).sanitizedText;
-    void runAnalysis(
+    void callAnalyzeApi(
       {
         category: 'LEASE',
         contractText: sanitized,
       },
       true,
+      0,
     );
-  };
-
-  const handleReset = () => {
-    clearCachedAudio();
-    clearPreviewUrl();
-    setResult(null);
-    setErrorMessage(null);
-    setShareNotice(null);
-    setTtsNotice(null);
-    setCopiedClauseId(null);
-    setIsSampleRun(false);
-    setPhase('idle');
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
   };
 
   const speakWithBrowserFallback = useCallback((script: string) => {
@@ -526,7 +896,6 @@ export default function SeniorSafeSignPage() {
     setTtsNotice(null);
     const script = buildSpeechScript(result);
 
-    // 같은 결과에 대해 이미 생성한 오디오 URL이 있으면 재요청 없이 즉시 재사용
     if (cachedAudioUrlRef.current) {
       const played = await playAudioUrl(cachedAudioUrlRef.current);
       if (played) return;
@@ -631,24 +1000,51 @@ export default function SeniorSafeSignPage() {
     }
   };
 
+  const safeActiveIndex =
+    photos.length > 0 ? Math.min(activeIndex, photos.length - 1) : 0;
+  const activePhoto = photos[safeActiveIndex] ?? null;
+  const isMaxPhotosReached = photos.length >= MAX_SENIOR_PHOTOS;
+
   return (
     <div
       data-ui-lang="ko"
       className="min-h-screen bg-[#F2F4F6] font-sans text-[19px] leading-relaxed text-[#191F28] sm:text-[20px]"
       style={{ wordBreak: 'keep-all', overflowWrap: 'break-word' }}
     >
-      {/* 카메라·앨범 즉시 연결용 숨김 파일 입력 */}
+      {/* 1) 카메라 바로 촬영 입력 (capture="environment") */}
       <input
-        ref={fileInputRef}
+        ref={cameraInputRef}
         type="file"
         accept="image/*"
         capture="environment"
-        onChange={(event) => void handlePhotoChange(event)}
-        aria-label="계약서 사진 찍기 또는 고르기"
+        onChange={handleCameraChange}
+        aria-label="지금 계약서 사진 찍기"
         className="sr-only"
       />
 
-      {/* 상단 고정 헤더: SafeSign S 로고 + 테두리 없는 일반 화면 텍스트 버튼 */}
+      {/* 2) 저장된 사진 다중 선택 입력 (capture 속성 없음, multiple) */}
+      <input
+        ref={galleryInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={handleGalleryChange}
+        aria-label="저장된 계약서 사진 고르기"
+        className="sr-only"
+      />
+
+      {/* 3) 현재 페이지 1장만 다시 찍기 입력 */}
+      <input
+        ref={retakeInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={(event) => void handleRetakeChange(event)}
+        aria-label="선택한 사진 다시 찍기"
+        className="sr-only"
+      />
+
+      {/* 상단 고정 헤더: SafeSign S 로고 + 일반 화면 텍스트 버튼 */}
       <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs">
         <div className="mx-auto flex max-w-lg items-center justify-between gap-3 px-5 py-4">
           <button
@@ -674,8 +1070,33 @@ export default function SeniorSafeSignPage() {
 
       <main className="mx-auto w-full max-w-lg px-5 py-7 sm:py-10">
         {phase === 'idle' ? (
-          /* 1. 첫 화면: 토스·카카오뱅크 스타일 테두리 없는 화이트 카드 + 차분한 개인정보 캡션 */
+          /* 1. 첫 화면 (idle): 지금 사진 찍기 / 저장된 사진 고르기 / 예시 체험 */
           <section aria-label="계약서 확인 시작" className="space-y-6">
+            {noticeBanner ? (
+              <div
+                role="alert"
+                className={`rounded-3xl p-5 shadow-sm ${
+                  noticeBanner.tone === 'danger'
+                    ? 'bg-[#FFF0F0] text-[#D92D20]'
+                    : 'bg-white text-[#1E3A5F]'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <AlertTriangle
+                    className="mt-1 h-6 w-6 shrink-0"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-1">
+                    <p className="text-[19px] font-bold">{noticeBanner.title}</p>
+                    <p className="text-[17px] leading-relaxed text-[#191F28]">
+                      {noticeBanner.body}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
             <div className="rounded-3xl bg-white p-6 shadow-sm sm:p-8">
               <div className="space-y-3">
                 <h1 className="text-balance text-[28px] leading-[1.32] font-bold tracking-tight text-[#191F28] sm:text-[32px]">
@@ -684,30 +1105,60 @@ export default function SeniorSafeSignPage() {
                   사진만 찍어 보세요
                 </h1>
                 <p className="text-balance text-[19px] leading-relaxed text-[#4E5968] sm:text-[20px]">
-                  어려운 계약서를 쉬운 말로 풀어드리고, 큰 소리로 읽어드려요.
+                  여러 장 계약서도 최대 5장까지 한 번에 보고, 쉬운 말로 크게
+                  읽어드려요.
                 </p>
               </div>
 
               <div className="mt-8 space-y-3">
                 <button
                   type="button"
-                  onClick={handleOpenCamera}
-                  className="flex min-h-[72px] w-full items-center justify-center gap-3 rounded-2xl bg-[#1E3A5F] px-6 py-4 text-[21px] font-bold tracking-tight text-white transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 sm:text-[22px]"
+                  disabled={isProcessingPhotos}
+                  onClick={() => cameraInputRef.current?.click()}
+                  className="flex min-h-[72px] w-full items-center justify-center gap-3 rounded-2xl bg-[#1E3A5F] px-6 py-4 text-[21px] font-bold tracking-tight text-white transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 sm:text-[22px]"
                 >
-                  <Camera
-                    className="h-6 w-6 shrink-0"
-                    strokeWidth={2.2}
-                    aria-hidden="true"
-                  />
-                  <span>계약서 사진 찍어 확인하기</span>
+                  {isProcessingPhotos ? (
+                    <Loader2
+                      className="h-6 w-6 shrink-0 animate-spin"
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Camera
+                      className="h-6 w-6 shrink-0"
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>지금 사진 찍기</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={handleTrySample}
-                  className="flex min-h-[64px] w-full items-center justify-center rounded-2xl bg-[#E5E8EB] px-6 py-4 text-[19px] font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 sm:text-[20px]"
+                  disabled={isProcessingPhotos}
+                  onClick={() => galleryInputRef.current?.click()}
+                  className="flex min-h-[68px] w-full items-center justify-center gap-3 rounded-2xl bg-[#E5E8EB] px-6 py-4 text-[20px] font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 sm:text-[21px]"
                 >
-                  예시 계약서로 미리 해보기
+                  <Images
+                    className="h-6 w-6 shrink-0"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                  <span>저장된 사진 고르기</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isProcessingPhotos}
+                  onClick={handleTrySample}
+                  className="flex min-h-[64px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#F8FAFC] px-6 py-4 text-[18px] font-bold tracking-tight text-[#4E5968] transition-colors hover:bg-[#EEF2F6] hover:text-[#191F28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 sm:text-[19px]"
+                >
+                  <FileText
+                    className="h-5 w-5 shrink-0"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                  <span>예시 계약서로 미리 해보기</span>
                 </button>
               </div>
             </div>
@@ -718,14 +1169,258 @@ export default function SeniorSafeSignPage() {
                 strokeWidth={2.2}
                 aria-hidden="true"
               />
-              <p>
-                사진 속 이름이나 주민번호는 가리고 찍으시면 더 안전해요. 올리신
-                사진은 어디에도 저장되지 않아요.
-              </p>
+              <div className="space-y-1">
+                <p>
+                  이름·주민번호·계좌번호는 종이나 포스트잇으로 가리고 두 손으로
+                  찍어 주세요.
+                </p>
+                <p>사진은 확인하는 동안만 쓰고 서버에 저장하지 않아요.</p>
+              </div>
             </div>
           </section>
-        ) : phase === 'loading' ? (
-          /* 2. 분석 중 화면 */
+        ) : phase === 'review' && activePhoto ? (
+          /* 2. 미리보기·편집 화면 (review) */
+          <section aria-label="계약서 사진 확인 및 정리" className="space-y-5">
+            {noticeBanner ? (
+              <div
+                role="alert"
+                className={`rounded-3xl p-5 shadow-sm ${
+                  noticeBanner.tone === 'danger'
+                    ? 'bg-[#FFF0F0] text-[#D92D20]'
+                    : 'bg-white text-[#1E3A5F]'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <AlertTriangle
+                    className="mt-1 h-6 w-6 shrink-0"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-1">
+                    <p className="text-[20px] font-bold tracking-tight">
+                      {noticeBanner.title}
+                    </p>
+                    <p className="text-[18px] leading-relaxed text-[#191F28]">
+                      {noticeBanner.body}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="rounded-3xl bg-white p-6 shadow-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h1 className="text-[26px] font-bold tracking-tight text-[#191F28] sm:text-[28px]">
+                  글씨가 잘 보이나요?
+                </h1>
+                <span className="text-[17px] font-bold text-[#1E3A5F]">
+                  총 {photos.length}장 중 {safeActiveIndex + 1}번째 장
+                </span>
+              </div>
+
+              {/* 중앙 큰 미리보기 (실제 회전된 Canvas 결과 이미지 표시) */}
+              <div className="relative mt-4 overflow-hidden rounded-2xl bg-[#F2F4F6] p-3">
+                {activePhoto.needsRetake ? (
+                  <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-[#D92D20] px-3 py-1 text-[14px] font-bold text-white shadow-xs">
+                    <AlertTriangle
+                      className="h-4 w-4 shrink-0"
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
+                    <span>다시 찍기 필요</span>
+                  </span>
+                ) : null}
+
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={activePhoto.previewUrl}
+                  alt={`계약서 ${safeActiveIndex + 1}번째 장 미리보기`}
+                  className="mx-auto max-h-[380px] min-h-[220px] w-full rounded-xl object-contain"
+                />
+              </div>
+
+              {/* 90° 실제 Canvas 회전 버튼 */}
+              <button
+                type="button"
+                disabled={isRotating || isProcessingPhotos}
+                onClick={() => void handleRotateActivePhoto()}
+                className="mt-4 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#F2F4F6] px-5 py-3 text-[18px] font-bold text-[#191F28] transition-colors hover:bg-[#E5E8EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:opacity-60"
+              >
+                {isRotating ? (
+                  <Loader2
+                    className="h-5 w-5 shrink-0 animate-spin"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <RotateCw
+                    className="h-5 w-5 shrink-0"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{isRotating ? '돌리는 중...' : '90° 돌리기'}</span>
+              </button>
+
+              {/* 하단 썸네일 바 */}
+              <div
+                aria-label="촬영된 사진 목록"
+                className="mt-5 flex items-center gap-2.5 overflow-x-auto pb-1"
+              >
+                {photos.map((photo, index) => {
+                  const isActive = index === safeActiveIndex;
+                  return (
+                    <button
+                      key={photo.id}
+                      type="button"
+                      onClick={() => setActiveIndex(index)}
+                      aria-current={isActive ? 'true' : undefined}
+                      aria-label={`${index + 1}번째 장 보기${photo.needsRetake ? ' (다시 찍기 필요)' : ''}`}
+                      className={`relative h-20 w-16 shrink-0 overflow-hidden rounded-xl bg-[#F2F4F6] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
+                        isActive
+                          ? 'ring-[3px] ring-[#1E3A5F]'
+                          : 'opacity-80 hover:opacity-100'
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={photo.previewUrl}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                      <span className="absolute right-1 bottom-1 inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-[#191F28]/80 px-1.5 text-[12px] font-bold text-white">
+                        {index + 1}
+                      </span>
+                      {photo.needsRetake ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-1 left-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#D92D20] text-white"
+                        >
+                          <AlertTriangle
+                            className="h-3.5 w-3.5"
+                            strokeWidth={2.4}
+                          />
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 편집 및 추가 버튼 영역 (높이 56px 이상) */}
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  disabled={isProcessingPhotos || isRotating}
+                  onClick={() => retakeInputRef.current?.click()}
+                  className="flex min-h-[60px] items-center justify-center gap-2 rounded-2xl bg-white px-3 py-3 text-[17px] font-bold text-[#191F28] shadow-sm transition-colors hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:opacity-60 sm:text-[18px]"
+                >
+                  <Camera
+                    className="h-5 w-5 shrink-0 text-[#1E3A5F]"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                  <span>이 사진 다시 찍기</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isProcessingPhotos || isRotating}
+                  onClick={handleDeleteActivePhoto}
+                  className="flex min-h-[60px] items-center justify-center gap-2 rounded-2xl bg-white px-3 py-3 text-[17px] font-bold text-[#D92D20] shadow-sm transition-colors hover:bg-[#FFF5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D92D20] disabled:opacity-60 sm:text-[18px]"
+                >
+                  <Trash2
+                    className="h-5 w-5 shrink-0"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                  <span>이 장 지우기</span>
+                </button>
+              </div>
+
+              {/* 다음 장 추가 (5장이면 비활성화) */}
+              {showAddPicker && !isMaxPhotosReached ? (
+                <div className="rounded-2xl bg-white p-3 shadow-sm">
+                  <p className="mb-2.5 px-1 text-[16px] font-bold text-[#4E5968]">
+                    다음 장을 어떻게 넣을까요? ({photos.length}/{MAX_SENIOR_PHOTOS}장)
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      disabled={isProcessingPhotos}
+                      onClick={() => cameraInputRef.current?.click()}
+                      className="flex min-h-[56px] items-center justify-center gap-2 rounded-xl bg-[#1E3A5F] px-3 text-[17px] font-bold text-white hover:bg-[#162C49]"
+                    >
+                      <Camera
+                        className="h-5 w-5 shrink-0"
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
+                      <span>사진 찍기</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isProcessingPhotos}
+                      onClick={() => galleryInputRef.current?.click()}
+                      className="flex min-h-[56px] items-center justify-center gap-2 rounded-xl bg-[#E5E8EB] px-3 text-[17px] font-bold text-[#191F28] hover:bg-[#D5D9DE]"
+                    >
+                      <Images
+                        className="h-5 w-5 shrink-0"
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
+                      <span>앨범 고르기</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isMaxPhotosReached || isProcessingPhotos || isRotating}
+                  onClick={() => setShowAddPicker(true)}
+                  className="flex min-h-[60px] w-full items-center justify-center gap-2 rounded-2xl bg-[#E5E8EB] px-5 py-3 text-[19px] font-bold text-[#191F28] transition-colors hover:bg-[#D5D9DE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:cursor-not-allowed disabled:bg-[#E5E8EB]/60 disabled:text-[#8B95A1]"
+                >
+                  <Plus
+                    className="h-5 w-5 shrink-0"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {isMaxPhotosReached
+                      ? `최대 ${MAX_SENIOR_PHOTOS}장까지 담았어요`
+                      : `다음 장 추가 (${photos.length}/${MAX_SENIOR_PHOTOS}장)`}
+                  </span>
+                </button>
+              )}
+
+              {/* 메인 분석 시작 버튼 */}
+              <button
+                type="button"
+                disabled={isProcessingPhotos || isRotating}
+                onClick={() => void handleAnalyzePhotos()}
+                className="flex min-h-[70px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#1E3A5F] px-6 py-4 text-[21px] font-bold tracking-tight text-white shadow-sm transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-60 sm:text-[22px]"
+              >
+                {isProcessingPhotos ? (
+                  <Loader2
+                    className="h-6 w-6 shrink-0 animate-spin"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <CheckCircle2
+                    className="h-6 w-6 shrink-0"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                )}
+                <span>이대로 확인하기 (총 {photos.length}장)</span>
+              </button>
+            </div>
+          </section>
+        ) : phase === 'analyzing' ? (
+          /* 3. 분석 중 화면 (analyzing) */
           <section
             role="status"
             aria-live="polite"
@@ -744,122 +1439,24 @@ export default function SeniorSafeSignPage() {
                 잠시만 기다려 주세요. 금방 알려드릴게요.
               </p>
             </div>
-            {photoPreviewUrl ? (
+            {photos[0] ? (
               <div className="w-full max-w-xs overflow-hidden rounded-2xl bg-[#F2F4F6] p-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={photoPreviewUrl}
-                  alt="찍으신 계약서 사진"
+                  src={photos[0].previewUrl}
+                  alt="확인 중인 계약서 사진"
                   className="max-h-52 w-full rounded-xl object-contain"
                 />
+                {photos.length > 1 ? (
+                  <p className="mt-2 text-[15px] font-semibold text-[#4E5968]">
+                    총 {photos.length}장 함께 확인 중
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </section>
-        ) : phase === 'error' ? (
-          /* 3. 오류 화면 */
-          <section
-            role="alert"
-            className="space-y-6 rounded-3xl bg-white p-6 shadow-sm sm:p-8"
-          >
-            <div className="rounded-2xl bg-[#FFF0F0] p-5">
-              <div className="flex items-start gap-3">
-                <AlertTriangle
-                  className="mt-1 h-6 w-6 shrink-0 text-[#D92D20]"
-                  strokeWidth={2.2}
-                  aria-hidden="true"
-                />
-                <div className="space-y-2">
-                  <h2 className="text-[24px] font-bold tracking-tight text-[#D92D20]">
-                    잠시 확인이 어려웠어요
-                  </h2>
-                  <p className="text-[19px] leading-relaxed text-[#191F28]">
-                    {errorMessage ?? '다시 한 번 시도해 주세요.'}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <button
-                type="button"
-                onClick={handleOpenCamera}
-                className="flex min-h-[68px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#1E3A5F] px-6 text-[20px] font-bold text-white transition-colors hover:bg-[#162C49]"
-              >
-                <Camera
-                  className="h-6 w-6 shrink-0"
-                  strokeWidth={2.2}
-                  aria-hidden="true"
-                />
-                <span>사진 다시 찍어 확인하기</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleReset}
-                className="flex min-h-[64px] w-full items-center justify-center gap-2 rounded-2xl bg-[#E5E8EB] px-6 text-[19px] font-bold text-[#191F28] transition-colors hover:bg-[#D5D9DE]"
-              >
-                <RotateCcw
-                  className="h-5 w-5 shrink-0"
-                  strokeWidth={2.2}
-                  aria-hidden="true"
-                />
-                <span>처음으로 돌아가기</span>
-              </button>
-            </div>
-          </section>
-        ) : result && result.status !== 'OK' ? (
-          /* 4. 글자 판독 불가 / 계약서 아님 안내 화면 */
-          <section className="space-y-6 rounded-3xl bg-white p-6 shadow-sm sm:p-8">
-            <div className="rounded-2xl bg-[#FFF8E6] p-5">
-              <div className="flex items-start gap-3">
-                <AlertTriangle
-                  className="mt-1 h-6 w-6 shrink-0 text-[#B45309]"
-                  strokeWidth={2.2}
-                  aria-hidden="true"
-                />
-                <div className="space-y-2">
-                  <h2 className="text-[24px] font-bold tracking-tight text-[#B45309]">
-                    {result.status === 'UNREADABLE'
-                      ? '글자가 흐려서 잘 보이지 않았어요'
-                      : '계약서 사진이 아닌 것 같아요'}
-                  </h2>
-                  <p className="text-[19px] leading-relaxed text-[#191F28]">
-                    {result.status === 'UNREADABLE'
-                      ? '밝은 곳에서 계약서 글자가 또렷하게 나오도록 가까이서 다시 찍어 주세요.'
-                      : '계약서 내용이 잘 보이도록 종이 전체를 다시 찍어 주세요.'}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <button
-                type="button"
-                onClick={handleOpenCamera}
-                className="flex min-h-[68px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#1E3A5F] px-6 text-[20px] font-bold text-white transition-colors hover:bg-[#162C49]"
-              >
-                <Camera
-                  className="h-6 w-6 shrink-0"
-                  strokeWidth={2.2}
-                  aria-hidden="true"
-                />
-                <span>사진 다시 찍기</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleReset}
-                className="flex min-h-[64px] w-full items-center justify-center gap-2 rounded-2xl bg-[#E5E8EB] px-6 text-[19px] font-bold text-[#191F28] transition-colors hover:bg-[#D5D9DE]"
-              >
-                <RotateCcw
-                  className="h-5 w-5 shrink-0"
-                  strokeWidth={2.2}
-                  aria-hidden="true"
-                />
-                <span>처음으로 돌아가기</span>
-              </button>
-            </div>
-          </section>
-        ) : result ? (
-          /* 5. 결과 화면: 큰 소리로 읽어주기 + 테두리 없는 신호등 배너 + 흰색 조항 카드 + 가족 공유 */
+        ) : phase === 'result' && result ? (
+          /* 4. 결과 화면 (result): 기존 TTS·신호등 배너·조항 카드·가족 공유 그대로 유지 */
           <section aria-label="계약서 확인 결과" className="space-y-5">
             {isSampleRun ? (
               <p className="px-1 text-[16px] font-semibold text-[#1E3A5F]">
@@ -921,7 +1518,7 @@ export default function SeniorSafeSignPage() {
               ) : null}
             </div>
 
-            {/* 신호등 상태 배너 (테두리 제거, 연한 배경 + 선명한 텍스트) */}
+            {/* 신호등 상태 배너 */}
             {(() => {
               const traffic = TRAFFIC_LIGHT_MAP[result.overallStatus];
               return (
@@ -955,7 +1552,7 @@ export default function SeniorSafeSignPage() {
               );
             })()}
 
-            {/* 핵심 확인 항목 카드 (최대 3개, 테두리 없는 흰색 카드 + 원형 번호 배지) */}
+            {/* 핵심 확인 항목 카드 (최대 3개) */}
             {result.clauses.length > 0 ? (
               <div className="space-y-4 pt-1">
                 <h2 className="px-1 text-[22px] font-bold tracking-tight text-[#191F28] sm:text-[24px]">
@@ -977,7 +1574,9 @@ export default function SeniorSafeSignPage() {
                         >
                           {idx + 1}
                         </span>
-                        <span className={`text-[15px] font-bold ${style.tagClass}`}>
+                        <span
+                          className={`text-[15px] font-bold ${style.tagClass}`}
+                        >
                           {style.label}
                         </span>
                       </div>
@@ -1053,7 +1652,7 @@ export default function SeniorSafeSignPage() {
               </div>
             ) : null}
 
-            {/* 하단 대형 액션 버튼: 카카오 옐로우 가족 공유 + 연회색 재촬영 + 화이트 처음으로 */}
+            {/* 하단 대형 액션 버튼 */}
             <div className="space-y-3 pt-2">
               <button
                 type="button"
@@ -1070,28 +1669,15 @@ export default function SeniorSafeSignPage() {
 
               <button
                 type="button"
-                onClick={handleOpenCamera}
-                className="flex min-h-[64px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#E5E8EB] px-6 py-4 text-[19px] font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] sm:text-[20px]"
-              >
-                <Camera
-                  className="h-5 w-5 shrink-0"
-                  strokeWidth={2.2}
-                  aria-hidden="true"
-                />
-                <span>다른 계약서 사진 찍기</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={handleReset}
-                className="flex min-h-[58px] w-full items-center justify-center gap-2 rounded-2xl bg-white px-6 py-3.5 text-[18px] font-semibold text-[#4E5968] shadow-sm transition-colors hover:bg-[#F9FAFB] hover:text-[#191F28]"
+                className="flex min-h-[64px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#E5E8EB] px-6 py-4 text-[19px] font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] sm:text-[20px]"
               >
                 <RotateCcw
                   className="h-5 w-5 shrink-0"
                   strokeWidth={2.2}
                   aria-hidden="true"
                 />
-                <span>처음으로 돌아가기</span>
+                <span>다른 계약서 확인하기</span>
               </button>
             </div>
 
@@ -1102,8 +1688,8 @@ export default function SeniorSafeSignPage() {
                 aria-hidden="true"
               />
               <p>
-                이 안내는 이해를 돕기 위한 참고용이에요. 중요한 계약은 꼭 가족이나
-                전문가와 함께 확인하세요.
+                사진은 확인하는 동안만 쓰고 서버에 저장하지 않아요. 중요한 계약은
+                꼭 가족이나 전문가와 함께 확인하세요.
               </p>
             </div>
           </section>

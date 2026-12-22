@@ -20,6 +20,23 @@ export const analysisResponseSchema: Schema = {
       enum: ['OK', 'UNREADABLE', 'NOT_A_CONTRACT'],
       description: '입력 문서의 분석 가능 여부',
     },
+    readability: {
+      type: Type.STRING,
+      enum: ['ok', 'unreadable', 'not_contract'],
+      description: '사진·문서 판독 가능 여부 (ok / unreadable / not_contract)',
+    },
+    unreadablePages: {
+      type: Type.ARRAY,
+      items: { type: Type.INTEGER },
+      description:
+        'readability가 unreadable일 때 글자를 읽기 어려운 쪽 번호 목록 (1부터 시작, 예: [2])',
+    },
+    unreadableReason: {
+      type: Type.STRING,
+      enum: ['blurry', 'dark', 'glare', 'cutoff', 'low_res', 'mixed'],
+      description:
+        'readability가 unreadable일 때 주요 원인 (blurry: 흐림, dark: 어두움, glare: 빛 반사, cutoff: 잘림, low_res: 저해상도, mixed: 복합)',
+    },
     appliedJurisdiction: {
       type: Type.STRING,
       enum: ['KR', 'US', 'UK', 'INTL_GENERAL'],
@@ -115,6 +132,9 @@ export const analysisResponseSchema: Schema = {
   required: ['status', 'appliedJurisdiction', 'appliedJurisdictionLabel', 'clauses', 'summary'],
   propertyOrdering: [
     'status',
+    'readability',
+    'unreadablePages',
+    'unreadableReason',
     'appliedJurisdiction',
     'appliedJurisdictionLabel',
     'documentLanguage',
@@ -168,6 +188,8 @@ export interface BuildInstructionOptions {
   hasRuleEngineHints?: boolean;
   /** 4,000자 초과 긴 계약서에서 핵심 발췌본만 전달되었는지 여부 */
   isLongDocumentExcerpt?: boolean;
+  /** 첨부된 이미지 페이지 수 (1장 이상 이미지 입력 시 설정) */
+  pageCount?: number;
 }
 
 export function buildSystemInstruction(
@@ -204,6 +226,20 @@ export function buildSystemInstruction(
       }\n`
     : '';
 
+  const pageCount =
+    typeof options?.pageCount === 'number' && options.pageCount > 0
+      ? Math.floor(options.pageCount)
+      : 0;
+
+  const multiPageAndReadabilityDirective =
+    pageCount > 0
+      ? `\n[이미지 판독성·환각 방지 및 ${pageCount > 1 ? `다중 페이지(총 ${pageCount}장)` : '단일 이미지'} 분석 규칙]\n${
+          pageCount > 1
+            ? `- 첨부된 총 ${pageCount}장(1~${pageCount}쪽)의 사진을 하나의 이어진 계약서 문서로 보고, 페이지 간 이어지는 문장·뒷장 특약·작은 글씨가 앞장의 핵심 조건(보증금, 월세, 급여, 해지, 수리비 등)을 바꾸거나 제한하는지 반드시 교차 확인하세요.\n`
+            : ''
+        }- 금액·기간·핵심 조건을 추측해서 읽어야 할 정도로 사진이 흐리거나 어둡거나 빛 반사·잘림·저해상도가 심하면 절대 내용을 지어내지(환각) 말고, status="UNREADABLE", readability="unreadable", clauses=[], unreadablePages=[읽기 어려운 쪽 번호(1부터 시작)], unreadableReason('blurry' | 'dark' | 'glare' | 'cutoff' | 'low_res' | 'mixed')을 정확히 반환하세요.\n- 계약서·약관·동의서와 무관한 사진(풍경, 인물, 일반 영수증, 메모 등)이면 status="NOT_A_CONTRACT", readability="not_contract", clauses=[]를 반환하세요.\n- 글자를 명확히 읽을 수 있는 계약서라면 status="OK", readability="ok"로 정상 분석하세요.\n`
+      : '';
+
   const seniorModeDirective =
     mode === 'senior'
       ? `\n[어르신 맞춤 쉬운 말투 모드 (mode="senior") — 최우선 출력 규칙]\n- 법률 용어(위약금 예정, 원상복구, 회색지대, 기한이익상실, 포괄임금, 강행법규, 손해배상 예정, 근저당, 특약 등)를 절대 쓰지 마세요.\n- 손주가 할머니·할아버지께 다정하게 설명해 드리듯 아주 따뜻하고 쉬운 일상어(존댓말, "~해요", "~하시는 게 좋아요")로 각 조항을 2~3문장 이내로 짧고 명확하게 설명하세요.\n- 가장 위험하거나 서명 전에 꼭 확인하셔야 할 핵심 조항만 최대 3개까지 추려서 알려주세요. (clauses 배열은 최대 3개)\n- clauseTitle도 어려운 한자어 없이 한눈에 뜻이 통하는 쉬운 제목(예: "보증금을 제때 못 돌려받을 수 있어요", "이사 나갈 때 수리비를 다 내라고 적혀 있어요")으로 작성하세요.\n- summary는 전체적으로 안전한지, 무엇을 제일 조심하셔야 하는지 아주 쉽게 2문장 이내로 정리하세요.\n- politeMessage에는 어르신이 집주인·상대방에게 그대로 읽어드리거나 문자로 보내실 수 있는 부드럽고 쉬운 질문 1~2문장을 작성하세요.\n`
@@ -224,7 +260,7 @@ export function buildSystemInstruction(
 - 글자를 대부분 읽을 수 없거나 해상도·잘림으로 핵심 조항 파악이 불가능하면 status="UNREADABLE", clauses=[], appliedJurisdiction="INTL_GENERAL", appliedJurisdictionLabel은 ${outputLangName}로 안내하고 summary에는 다시 촬영하거나 텍스트로 붙여넣어 달라는 안내를 ${outputLangName}로 쓰세요.
 - 계약서·동의서·이용약관이 아닌 내용이면 status="NOT_A_CONTRACT", clauses=[], summary에 그 사실을 ${outputLangName}로 안내하세요.
 - 그 외에는 status="OK"로 하고 아래 기준에 따라 조항을 분석하세요.
-${hybridRuleEngineDirective}${seniorModeDirective}
+${hybridRuleEngineDirective}${multiPageAndReadabilityDirective}${seniorModeDirective}
 [1. 적용 법률 결정 규칙 (UI 언어와 독립적으로 판단)]
 ${jurisdictionDirective}
 - appliedJurisdictionLabel은 반드시 ${outputLangName}로 간결히 표기하세요:

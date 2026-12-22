@@ -17,6 +17,19 @@ export type UiLang = (typeof UI_LANGS)[number];
 export const ANALYSIS_MODES = ['default', 'senior'] as const;
 export type AnalysisMode = (typeof ANALYSIS_MODES)[number];
 
+export const READABILITY_STATUSES = ['ok', 'unreadable', 'not_contract'] as const;
+export type ReadabilityStatus = (typeof READABILITY_STATUSES)[number];
+
+export const UNREADABLE_REASONS = [
+  'blurry',
+  'dark',
+  'glare',
+  'cutoff',
+  'low_res',
+  'mixed',
+] as const;
+export type UnreadableReason = (typeof UNREADABLE_REASONS)[number];
+
 export const JURISDICTION_OPTIONS = ['AUTO', 'KR', 'US', 'UK'] as const;
 export type JurisdictionOption = (typeof JURISDICTION_OPTIONS)[number];
 
@@ -70,6 +83,20 @@ export function isAnalysisMode(value: unknown): value is AnalysisMode {
   return (
     typeof value === 'string' &&
     (ANALYSIS_MODES as readonly string[]).includes(value)
+  );
+}
+
+export function isReadabilityStatus(value: unknown): value is ReadabilityStatus {
+  return (
+    typeof value === 'string' &&
+    (READABILITY_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+export function isUnreadableReason(value: unknown): value is UnreadableReason {
+  return (
+    typeof value === 'string' &&
+    (UNREADABLE_REASONS as readonly string[]).includes(value)
   );
 }
 
@@ -137,6 +164,9 @@ export interface AnalyzedClause {
 /** Gemini가 반환하는 원본 구조 (id·개수·종합 상태는 모델이 아니라 서버가 계산) */
 export interface ModelAnalysisOutput {
   status: AnalysisStatus;
+  readability?: ReadabilityStatus;
+  unreadablePages?: number[];
+  unreadableReason?: UnreadableReason;
   appliedJurisdiction?: AppliedJurisdictionCode;
   appliedJurisdictionLabel?: string;
   documentLanguage?: string;
@@ -147,6 +177,10 @@ export interface ModelAnalysisOutput {
 /** 프론트엔드가 받는 최종 응답 구조 */
 export interface ContractAnalysisResult {
   status: AnalysisStatus; // 프론트는 가장 먼저 이 값을 확인할 것 (OK가 아니면 안내 화면)
+  readability?: ReadabilityStatus;
+  /** 판독 불가 페이지 번호 (1-indexed) */
+  unreadablePages?: number[];
+  unreadableReason?: UnreadableReason;
   overallStatus: OverallStatus;
   appliedJurisdiction?: AppliedJurisdictionCode;
   appliedJurisdictionLabel?: string;
@@ -154,6 +188,11 @@ export interface ContractAnalysisResult {
   riskCount: RiskCount;
   summary: string;
   clauses: AnalyzedClause[];
+}
+
+export interface AnalyzeImageInput {
+  base64Data: string;
+  mimeType: SupportedImageMimeType;
 }
 
 export interface AnalyzeRequest {
@@ -169,6 +208,8 @@ export interface AnalyzeRequest {
   /** data URL 접두사(data:image/jpeg;base64, 또는 data:application/pdf;base64,)가 있어도 서버에서 제거함 */
   imageBase64?: string;
   imageMimeType?: SupportedFileMimeType;
+  /** 다중 이미지 분석용 배열 (최대 5장, /senior 다중 촬영 지원) */
+  images?: AnalyzeImageInput[];
 }
 
 export interface ApiErrorResponse {

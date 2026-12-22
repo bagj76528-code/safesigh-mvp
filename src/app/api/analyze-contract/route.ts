@@ -25,9 +25,12 @@ import {
   isAppliedJurisdictionCode,
   isContractCategory,
   isJurisdictionOption,
+  isReadabilityStatus,
   isRiskLevel,
   isSupportedFileMimeType,
+  isSupportedImageMimeType,
   isUiLang,
+  isUnreadableReason,
   type AnalysisMode,
   type AnalyzedClause,
   type ApiErrorResponse,
@@ -35,9 +38,12 @@ import {
   type ContractCategory,
   type JurisdictionOption,
   type OverallStatus,
+  type ReadabilityStatus,
   type RiskCount,
   type SupportedFileMimeType,
+  type SupportedImageMimeType,
   type UiLang,
+  type UnreadableReason,
 } from '@/types/contract';
 
 export const maxDuration = 60;
@@ -70,6 +76,7 @@ function getThinkingConfig(model: string): ThinkingConfig {
 
 const MAX_TEXT_LENGTH = 30_000;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // Vercel 4.5MB 요청 제한 고려
+const MAX_MULTI_IMAGES = 5;
 const MAX_PDF_BYTES = 3 * 1024 * 1024; // PDF 원본 3MB 제한 (base64 인코딩 시 약 4MB)
 const TARGET_MAX_CLAUSES = 5;
 const SENIOR_MAX_CLAUSES = 3;
@@ -132,11 +139,63 @@ function normalizeModelOutput(
   raw: unknown,
   uiLang: UiLang,
   mode: AnalysisMode = 'default',
+  pageCount = 0,
 ): ContractAnalysisResult | null {
   if (!isRecord(raw)) return null;
 
-  const status = isAnalysisStatus(raw.status) ? raw.status : null;
+  let status = isAnalysisStatus(raw.status) ? raw.status : null;
+  const rawReadability: ReadabilityStatus | undefined = isReadabilityStatus(
+    raw.readability,
+  )
+    ? raw.readability
+    : undefined;
+
+  if (!status && rawReadability) {
+    status =
+      rawReadability === 'unreadable'
+        ? 'UNREADABLE'
+        : rawReadability === 'not_contract'
+          ? 'NOT_A_CONTRACT'
+          : 'OK';
+  }
   if (!status) return null;
+
+  // readability와 status 일관성 정규화
+  if (rawReadability === 'unreadable') {
+    status = 'UNREADABLE';
+  } else if (rawReadability === 'not_contract') {
+    status = 'NOT_A_CONTRACT';
+  }
+
+  const readability: ReadabilityStatus =
+    rawReadability ??
+    (status === 'UNREADABLE'
+      ? 'unreadable'
+      : status === 'NOT_A_CONTRACT'
+        ? 'not_contract'
+        : 'ok');
+
+  const unreadableReason: UnreadableReason | undefined =
+    status === 'UNREADABLE' && isUnreadableReason(raw.unreadableReason)
+      ? raw.unreadableReason
+      : undefined;
+
+  const maxPageNum = pageCount > 0 ? pageCount : MAX_MULTI_IMAGES;
+  const unreadablePages: number[] | undefined =
+    status === 'UNREADABLE' && Array.isArray(raw.unreadablePages)
+      ? Array.from(
+          new Set(
+            raw.unreadablePages
+              .filter(
+                (p): p is number =>
+                  typeof p === 'number' &&
+                  Number.isInteger(p) &&
+                  p >= 1 &&
+                  p <= maxPageNum,
+              ),
+          ),
+        ).sort((a, b) => a - b)
+      : undefined;
 
   const appliedJurisdiction = isAppliedJurisdictionCode(raw.appliedJurisdiction)
     ? raw.appliedJurisdiction
@@ -173,6 +232,11 @@ function normalizeModelOutput(
   if (status !== 'OK') {
     return {
       status,
+      readability,
+      ...(unreadablePages && unreadablePages.length > 0
+        ? { unreadablePages }
+        : {}),
+      ...(unreadableReason ? { unreadableReason } : {}),
       overallStatus: 'WARNING',
       appliedJurisdiction,
       appliedJurisdictionLabel,
@@ -294,6 +358,7 @@ function normalizeModelOutput(
 
   return {
     status: 'OK',
+    readability: 'ok',
     overallStatus: computeOverallStatus(riskCount),
     appliedJurisdiction,
     appliedJurisdictionLabel,
@@ -390,8 +455,26 @@ export async function POST(request: NextRequest) {
       : typeof body.fileBase64 === 'string'
         ? body.fileBase64.trim()
         : '';
+  const hasImagesField = body.images !== undefined;
 
-  if (!rawText && !rawFileBase64) {
+  if (hasImagesField && !Array.isArray(body.images)) {
+    return errorResponse('이미지 목록 형식이 올바르지 않습니다.', 400);
+  }
+
+  const rawImagesArray = Array.isArray(body.images) ? body.images : [];
+
+  if (hasImagesField && rawImagesArray.length === 0) {
+    return errorResponse('분석할 계약서 사진을 1장 이상 올려 주세요.', 400);
+  }
+
+  if (rawImagesArray.length > MAX_MULTI_IMAGES) {
+    return errorResponse(
+      `계약서 사진은 한 번에 최대 ${MAX_MULTI_IMAGES}장까지 확인할 수 있어요.`,
+      400,
+    );
+  }
+
+  if (!rawText && !rawFileBase64 && rawImagesArray.length === 0) {
     return errorResponse(
       '분석할 계약서 텍스트, 사진 또는 PDF 파일을 입력해 주세요.',
       400,
@@ -401,8 +484,93 @@ export async function POST(request: NextRequest) {
   const parts: Part[] = [];
   let hasRuleEngineHints = false;
   let isLongDocumentExcerpt = false;
+  let imagePageCount = 0;
 
-  if (rawFileBase64) {
+  if (rawImagesArray.length > 0) {
+    let totalEstimatedBytes = 0;
+    const normalizedImages: Array<{
+      mimeType: SupportedImageMimeType;
+      data: string;
+    }> = [];
+
+    for (let i = 0; i < rawImagesArray.length; i += 1) {
+      const item = rawImagesArray[i];
+      if (!isRecord(item)) {
+        return errorResponse('업로드된 사진 데이터 형식이 올바르지 않습니다.', 400);
+      }
+
+      const rawItemBase64 =
+        typeof item.base64Data === 'string'
+          ? item.base64Data.trim()
+          : typeof item.dataUrl === 'string'
+            ? item.dataUrl.trim()
+            : '';
+
+      if (!rawItemBase64) {
+        return errorResponse('비어 있는 사진 데이터가 포함되어 있습니다.', 400);
+      }
+
+      let detectedMime: string | undefined;
+      let cleanBase64 = rawItemBase64;
+      const prefixMatch = DATA_URL_PREFIX_REGEX.exec(rawItemBase64);
+      if (prefixMatch) {
+        detectedMime = prefixMatch[1]?.toLowerCase();
+        cleanBase64 = rawItemBase64.slice(prefixMatch[0].length);
+      }
+
+      cleanBase64 = cleanBase64.replace(/\s+/g, '');
+      if (!cleanBase64) {
+        return errorResponse('비어 있는 사진 데이터가 포함되어 있습니다.', 400);
+      }
+
+      const rawMime =
+        typeof item.mimeType === 'string'
+          ? item.mimeType.trim().toLowerCase()
+          : undefined;
+      const candidateMime = rawMime ?? detectedMime ?? '';
+
+      if (!isSupportedImageMimeType(candidateMime)) {
+        return errorResponse(
+          'JPG, PNG, WEBP 형식의 사진 파일만 분석할 수 있습니다.',
+          400,
+        );
+      }
+
+      totalEstimatedBytes += estimateBase64Bytes(cleanBase64);
+      if (totalEstimatedBytes > MAX_IMAGE_BYTES) {
+        return errorResponse(
+          '사진 전체 용량이 너무 커요. 장수를 줄이거나 크기를 줄여 다시 시도해 주세요.',
+          413,
+        );
+      }
+
+      normalizedImages.push({
+        mimeType: candidateMime,
+        data: cleanBase64,
+      });
+    }
+
+    imagePageCount = normalizedImages.length;
+
+    normalizedImages.forEach((img, index) => {
+      parts.push(
+        { text: `[계약서 ${index + 1}쪽]` },
+        {
+          inlineData: {
+            mimeType: img.mimeType,
+            data: img.data,
+          },
+        },
+      );
+    });
+
+    parts.push({
+      text:
+        imagePageCount > 1
+          ? `첨부된 총 ${imagePageCount}장(1~${imagePageCount}쪽)의 계약서 사진을 하나의 문서로 이어서 꼼꼼히 읽고, 페이지 간 이어지는 문장과 뒷장 특약·작은 글씨가 앞장 조건을 바꾸는지 교차 확인해 시스템 규칙에 따라 JSON 형식으로 분석해 주세요. 흐리거나 잘려 읽을 수 없는 쪽이 있으면 추측하지 말고 unreadable과 해당 쪽 번호를 알려주세요.`
+          : '첨부된 계약서 사진(1쪽)을 꼼꼼히 읽고 시스템 규칙에 따라 JSON 형식으로 분석해 주세요. 글자가 흐리거나 잘려 읽을 수 없으면 추측하지 말고 unreadable로 알려주세요.',
+    });
+  } else if (rawFileBase64) {
     let detectedMime: string | undefined;
     let cleanBase64 = rawFileBase64;
 
@@ -449,6 +617,10 @@ export async function POST(request: NextRequest) {
         '이미지 용량이 너무 커요. 사진 크기를 줄여서 다시 시도해 주세요.',
         413,
       );
+    }
+
+    if (mimeType !== 'application/pdf') {
+      imagePageCount = 1;
     }
 
     parts.push(
@@ -516,6 +688,7 @@ export async function POST(request: NextRequest) {
       jurisdiction,
       hasRuleEngineHints,
       isLongDocumentExcerpt,
+      pageCount: imagePageCount > 0 ? imagePageCount : undefined,
     });
 
     let responseText: string | undefined;
@@ -573,7 +746,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = normalizeModelOutput(parsedJson, uiLang, mode);
+    const result = normalizeModelOutput(
+      parsedJson,
+      uiLang,
+      mode,
+      imagePageCount,
+    );
     if (!result) {
       console.error('[SafeSign] Gemini 응답 스키마 불일치');
       return errorResponse(
