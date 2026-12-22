@@ -11,7 +11,7 @@ const inter = Inter({
 });
 
 export const viewport: Viewport = {
-  themeColor: '#FAF9F6',
+  themeColor: '#FFFFFF',
 };
 
 export const metadata: Metadata = {
@@ -41,7 +41,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="ko" className={`${inter.variable} h-full antialiased`}>
-      <body className="min-h-full bg-white text-[#141413]">
+      <body className="min-h-full bg-white text-slate-900">
         {children}
         <Analytics />
       </body>

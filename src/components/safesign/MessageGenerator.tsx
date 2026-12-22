@@ -143,7 +143,7 @@ export function MessageGenerator({
   return (
     <div className="mt-4 pt-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-[#141413]">
+        <span className="text-xs font-semibold text-slate-900">
           {copy.heading}
         </span>
 
@@ -151,7 +151,7 @@ export function MessageGenerator({
           <div
             role="tablist"
             aria-label={copy.tablistLabel}
-            className="inline-flex rounded-lg bg-[#FAF9F6] p-0.5"
+            className="inline-flex rounded-lg bg-[#F8FAFC] p-0.5"
           >
             {tones.map((tone, index) => {
               const isSelected = tone.key === activeOption.key;
@@ -169,10 +169,10 @@ export function MessageGenerator({
                   tabIndex={isSelected ? 0 : -1}
                   onClick={() => handleSelectTone(tone.key)}
                   onKeyDown={(e) => handleKeyDown(e, index)}
-                  className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] ${
+                  className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
                     isSelected
-                      ? 'bg-white font-semibold text-[#1B365D]'
-                      : 'text-neutral-500 hover:text-[#141413]'
+                      ? 'bg-white font-semibold text-[#1E3A5F]'
+                      : 'text-slate-500 hover:text-slate-900'
                   }`}
                 >
                   {tone.label}
@@ -184,10 +184,10 @@ export function MessageGenerator({
           <button
             type="button"
             onClick={handleCopy}
-            className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] ${
+            className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
               copied
-                ? 'border-[#1B365D] bg-[#1B365D] text-white'
-                : 'border-neutral-200 bg-white text-neutral-700 hover:bg-[#FAF9F6] hover:text-[#141413]'
+                ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-[#F8FAFC] hover:text-slate-900'
             }`}
           >
             {copied ? (
@@ -197,7 +197,7 @@ export function MessageGenerator({
               </>
             ) : (
               <>
-                <Copy className="h-3.5 w-3.5 text-neutral-400" aria-hidden="true" />
+                <Copy className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                 <span>{copy.copyBtn}</span>
               </>
             )}
@@ -209,15 +209,15 @@ export function MessageGenerator({
         id={panelId}
         role="tabpanel"
         aria-labelledby={activeTabId}
-        className="mt-2.5 rounded-lg bg-[#FAF9F6] p-4"
+        className="mt-2.5 rounded-lg bg-[#F8FAFC] p-4"
       >
-        <p className="whitespace-pre-line text-sm leading-relaxed text-[#141413]">
+        <p className="whitespace-pre-line text-sm leading-relaxed text-slate-900">
           {activeOption.content}
         </p>
 
         {activeOption.translation ? (
-          <p className="mt-2.5 border-t border-neutral-200/80 pt-2 text-xs leading-relaxed text-neutral-500">
-            <span className="font-medium text-neutral-700">
+          <p className="mt-2.5 border-t border-slate-200/80 pt-2 text-xs leading-relaxed text-slate-500">
+            <span className="font-medium text-slate-700">
               {copy.translationLabel}:
             </span>{' '}
             {activeOption.translation}

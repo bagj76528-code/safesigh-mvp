@@ -317,8 +317,8 @@ export function InputPanel({
 
   return (
     <div className="space-y-3">
-      {/* 슬림 1줄 개인정보 로컬 마스킹 안내 (외곽 테두리 제거, 은은한 종이 톤 배경) */}
-      <div className="rounded-lg bg-[#FAF9F6] px-3 py-2 text-xs text-neutral-600">
+      {/* 슬림 1줄 개인정보 로컬 마스킹 안내 (#F8FAFC 쿨 그레이) */}
+      <div className="rounded-lg bg-[#F8FAFC] px-3 py-2 text-xs text-slate-600">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <span
@@ -326,11 +326,11 @@ export function InputPanel({
               className="h-2 w-2 shrink-0 rounded-full bg-emerald-500"
             />
             {redaction.totalCount > 0 ? (
-              <span className="font-medium text-[#141413]">
+              <span className="font-medium text-slate-900">
                 {copy.piiAutoBadge(redaction.totalCount, piiBreakdownText)}
               </span>
             ) : (
-              <span className="truncate sm:whitespace-normal">
+              <span className="leading-relaxed">
                 {copy.maskingWarning}
               </span>
             )}
@@ -341,7 +341,7 @@ export function InputPanel({
               type="button"
               aria-expanded={showSanitizedPreview}
               onClick={() => setShowSanitizedPreview((prev) => !prev)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-[#1B365D] transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D]"
+              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-[#1E3A5F] transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
               {showSanitizedPreview ? (
                 <>
@@ -359,9 +359,9 @@ export function InputPanel({
         </div>
 
         {showSanitizedPreview && redaction.totalCount > 0 ? (
-          <div className="mt-2 space-y-1.5 border-t border-neutral-200/80 pt-2">
-            <p className="text-[11px] text-neutral-500">{copy.piiPreviewNote}</p>
-            <pre className="max-h-40 overflow-y-auto rounded-md border border-neutral-200 bg-white p-2.5 font-sans text-xs leading-relaxed whitespace-pre-wrap break-words text-neutral-800">
+          <div className="mt-2 space-y-1.5 border-t border-slate-200/80 pt-2">
+            <p className="text-[11px] text-slate-500">{copy.piiPreviewNote}</p>
+            <pre className="max-h-40 overflow-y-auto rounded-md border border-slate-200 bg-white p-2.5 font-sans text-xs leading-relaxed whitespace-pre-wrap break-words text-slate-800">
               {redaction.sanitizedText}
             </pre>
           </div>
@@ -372,7 +372,7 @@ export function InputPanel({
       <div
         role="tablist"
         aria-label={copy.inputModeListLabel}
-        className="flex items-center gap-4 border-b border-neutral-200/80"
+        className="flex items-center gap-4 border-b border-slate-100"
       >
         {inputTabs.map((tab, index) => {
           const isSelected = inputMode === tab.mode;
@@ -394,10 +394,10 @@ export function InputPanel({
               disabled={disabled}
               onClick={() => onInputModeChange(tab.mode)}
               onKeyDown={(e) => handleTabKeyDown(e, index)}
-              className={`-mb-px flex h-9 items-center gap-1.5 border-b-2 px-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`-mb-px flex h-9 items-center gap-1.5 border-b-2 px-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:cursor-not-allowed disabled:opacity-50 ${
                 isSelected
-                  ? 'border-[#1B365D] font-semibold text-[#1B365D]'
-                  : 'border-transparent text-neutral-500 hover:text-[#141413]'
+                  ? 'border-[#1E3A5F] font-semibold text-[#1E3A5F]'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
               }`}
             >
               {tab.mode === 'text' ? (
@@ -421,15 +421,15 @@ export function InputPanel({
         {inputMode === 'text' ? (
           <div className="space-y-1.5">
             {loadedTextFileName ? (
-              <div className="flex items-center justify-between gap-2 rounded-lg bg-[#FAF9F6] px-3 py-2">
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-[#F8FAFC] px-3 py-2">
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="inline-flex shrink-0 items-center rounded-sm bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#1B365D]">
+                  <span className="inline-flex shrink-0 items-center rounded-sm bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#1E3A5F]">
                     {DOCX_EXT_REGEX.test(loadedTextFileName) ? 'DOCX' : 'TXT'}
                   </span>
-                  <span className="truncate text-xs font-medium text-[#141413]">
+                  <span className="truncate text-xs font-medium text-slate-900">
                     {loadedTextFileName}
                   </span>
-                  <span className="shrink-0 text-[11px] text-neutral-500">
+                  <span className="shrink-0 text-[11px] text-slate-500">
                     · {copy.extractedFileBadge}
                   </span>
                 </div>
@@ -439,7 +439,7 @@ export function InputPanel({
                     disabled={disabled}
                     onClick={onClearLoadedTextFile}
                     aria-label={copy.removeExtractedFileAria}
-                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-200/70 hover:text-[#141413] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -460,13 +460,15 @@ export function InputPanel({
               disabled={disabled}
               rows={8}
               placeholder={copy.placeholders[category]}
-              className="block w-full resize-y rounded-lg border border-neutral-200 bg-white px-3.5 py-3 text-sm leading-relaxed text-[#141413] placeholder:text-neutral-400 transition-colors focus-visible:border-[#1B365D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D]/15 disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:text-neutral-500"
+              className={`block w-full resize-y rounded-lg border border-slate-200 bg-white px-3.5 py-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition-colors focus-visible:border-[#1E3A5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 ${
+                uiLang === 'ko' ? 'break-keep' : ''
+              }`}
             />
-            <div className="flex items-center justify-between gap-2 text-[11px] text-neutral-500">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
               <span className="truncate">{copy.textareaHint}</span>
               <span
                 className={`shrink-0 tabular-nums ${
-                  isNearLimit ? 'text-amber-600' : 'text-neutral-400'
+                  isNearLimit ? 'text-amber-600' : 'text-slate-400'
                 }`}
               >
                 {contractText.length.toLocaleString(locale)} /{' '}

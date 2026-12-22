@@ -93,15 +93,15 @@ export function CategoryTabs({
             disabled={disabled}
             onClick={() => onChange(item.value)}
             onKeyDown={(e) => handleKeyDown(e, index)}
-            className={`flex h-9 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`flex h-9 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 ${
               isSelected
-                ? 'border-[#1B365D] bg-[#1B365D] text-white'
-                : 'border-neutral-200 bg-white text-neutral-700 hover:bg-[#FAF9F6] hover:text-[#141413]'
+                ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-[#F8FAFC] hover:text-slate-900'
             }`}
           >
             <Icon
               className={`h-3.5 w-3.5 shrink-0 ${
-                isSelected ? 'text-white/80' : 'text-neutral-400'
+                isSelected ? 'text-white/80' : 'text-slate-400'
               }`}
               aria-hidden="true"
             />

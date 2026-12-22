@@ -671,7 +671,10 @@ export default function SafeSignPage() {
   }, []);
 
   return (
-    <div className="flex min-h-screen flex-col bg-white font-sans text-[#141413]">
+    <div
+      data-ui-lang={uiLang}
+      className="flex min-h-screen flex-col bg-white font-sans text-slate-900"
+    >
       {/* 에디토리얼 시네마틱 입구 화면 (?sample=... 접속 시 자동 건너뜀) */}
       <AnimatePresence>
         {showEntryScreen ? (
@@ -684,8 +687,8 @@ export default function SafeSignPage() {
         ) : null}
       </AnimatePresence>
 
-      {/* 얇은 고정 헤더 */}
-      <header className="sticky top-0 z-20 h-14 border-b border-neutral-200/80 bg-white/95 backdrop-blur-xs">
+      {/* 가벼운 1px 고정 헤더 (border-b border-slate-100) */}
+      <header className="sticky top-0 z-20 h-14 border-b border-slate-100 bg-white/95 backdrop-blur-xs">
         <div className="mx-auto flex h-full w-full max-w-6xl items-center justify-between px-5 sm:px-8">
           <button
             type="button"
@@ -695,7 +698,7 @@ export default function SafeSignPage() {
                 ? 'SafeSign Home & Reset'
                 : 'SafeSign 홈으로 초기화'
             }
-            className="inline-flex items-center rounded-md py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D]"
+            className="inline-flex items-center rounded-md py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
           >
             <SafeSignLogo variant="compact" priority />
           </button>
@@ -709,25 +712,25 @@ export default function SafeSignPage() {
               type="button"
               aria-pressed={uiLang === 'ko'}
               onClick={() => handleLanguageChange('ko')}
-              className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] ${
+              className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
                 uiLang === 'ko'
-                  ? 'font-semibold text-[#1B365D]'
-                  : 'text-neutral-400 hover:text-neutral-700'
+                  ? 'font-semibold text-[#1E3A5F]'
+                  : 'text-slate-400 hover:text-slate-700'
               }`}
             >
               KR
             </button>
-            <span aria-hidden="true" className="text-neutral-300">
+            <span aria-hidden="true" className="text-slate-200">
               |
             </span>
             <button
               type="button"
               aria-pressed={uiLang === 'en'}
               onClick={() => handleLanguageChange('en')}
-              className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] ${
+              className={`rounded-md px-1.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
                 uiLang === 'en'
-                  ? 'font-semibold text-[#1B365D]'
-                  : 'text-neutral-400 hover:text-neutral-700'
+                  ? 'font-semibold text-[#1E3A5F]'
+                  : 'text-slate-400 hover:text-slate-700'
               }`}
             >
               EN
@@ -736,17 +739,17 @@ export default function SafeSignPage() {
         </div>
       </header>
 
-      {/* 메인 2단 레이아웃: 바깥쪽 중첩 카드 제거, 여백과 얇은 구분선 중심 */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-7 sm:px-8 sm:py-10">
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start lg:gap-12">
-          {/* 좌측: 계약서 입력 영역 (외곽 카드 테두리 없음) */}
+      {/* 메인 2단 레이아웃: 모바일 여백 확대, 바깥쪽 중첩 테두리 제거 */}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8 sm:px-8 sm:py-11">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:items-start lg:gap-14">
+          {/* 좌측: 계약서 입력 영역 */}
           <section
             ref={inputSectionRef}
             aria-label={dict.inputCard.sectionLabel}
             className="scroll-mt-20 lg:sticky lg:top-20 lg:col-span-5"
           >
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-base font-bold tracking-tight text-[#141413]">
+              <h2 className="text-base font-bold tracking-tight text-slate-900">
                 {dict.inputCard.sectionLabel}
               </h2>
 
@@ -754,13 +757,13 @@ export default function SafeSignPage() {
                 type="button"
                 disabled={isLoading}
                 onClick={() => handleSampleExperience()}
-                className="rounded-lg bg-[#FAF9F6] px-3 py-1.5 text-xs font-medium text-[#1B365D] transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-lg bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#1E3A5F] transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {dict.inputCard.sampleBtn}
               </button>
             </div>
 
-            <div className="mt-4 space-y-4">
+            <div className="mt-5 space-y-5">
               {/* 4종 계약 유형 선택 */}
               <CategoryTabs
                 selected={category}
@@ -796,11 +799,11 @@ export default function SafeSignPage() {
                 />
               </div>
 
-              {/* 적용 법률 기준: 별도 박스 없이 컴팩트한 인라인 드롭다운 */}
-              <div className="flex items-center justify-between gap-3 border-t border-neutral-100 pt-3">
+              {/* 적용 법률 기준: 컴팩트 인라인 드롭다운 */}
+              <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3.5">
                 <label
                   htmlFor="safesign-jurisdiction-select"
-                  className="text-xs font-medium text-neutral-500"
+                  className="text-xs font-medium text-slate-500"
                 >
                   {dict.inputCard.jurisdictionLabel}
                 </label>
@@ -812,7 +815,7 @@ export default function SafeSignPage() {
                     onChange={(e) =>
                       setJurisdiction(e.target.value as JurisdictionOption)
                     }
-                    className="h-8 appearance-none rounded-md border border-neutral-200 bg-white pr-7 pl-2.5 text-xs font-medium text-neutral-800 transition-colors hover:border-neutral-300 focus-visible:border-[#1B365D] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                    className="h-8 appearance-none rounded-md border border-slate-200 bg-white pr-7 pl-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 focus-visible:border-[#1E3A5F] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {JURISDICTION_OPTIONS.map((option) => (
                       <option key={option} value={option}>
@@ -821,7 +824,7 @@ export default function SafeSignPage() {
                     ))}
                   </select>
                   <ChevronDown
-                    className="pointer-events-none absolute top-1/2 right-2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400"
+                    className="pointer-events-none absolute top-1/2 right-2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
                     aria-hidden="true"
                   />
                 </div>
@@ -843,8 +846,8 @@ export default function SafeSignPage() {
                 ) : null}
               </div>
 
-              {/* 필수 동의 체크박스 (박스 중첩 제거, 얇은 상단 구분선) */}
-              <div className="flex items-start gap-2.5 border-t border-neutral-100 pt-3.5">
+              {/* 필수 동의 체크박스 */}
+              <div className="flex items-start gap-2.5 border-t border-slate-100 pt-4">
                 <button
                   type="button"
                   role="checkbox"
@@ -852,13 +855,13 @@ export default function SafeSignPage() {
                   aria-labelledby="safesign-consent-label"
                   disabled={isLoading}
                   onClick={() => setIsAgreed((prev) => !prev)}
-                  className="mt-0.5 -m-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="mt-0.5 -m-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <span
                     className={`flex h-4 w-4 items-center justify-center rounded-[4px] border transition-colors ${
                       isAgreed
-                        ? 'border-[#1B365D] bg-[#1B365D] text-white'
-                        : 'border-neutral-300 bg-white'
+                        ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                        : 'border-slate-300 bg-white'
                     }`}
                   >
                     {isAgreed ? (
@@ -867,7 +870,7 @@ export default function SafeSignPage() {
                   </span>
                 </button>
 
-                <div className="min-w-0 flex-1 text-xs leading-relaxed text-neutral-600">
+                <div className="min-w-0 flex-1 text-xs leading-relaxed text-slate-600">
                   <span
                     id="safesign-consent-label"
                     onClick={() => {
@@ -875,7 +878,7 @@ export default function SafeSignPage() {
                     }}
                     className="cursor-pointer select-none"
                   >
-                    <strong className="font-semibold text-[#141413]">
+                    <strong className="font-semibold text-slate-900">
                       {dict.inputCard.consentPrefix}
                     </strong>{' '}
                     {dict.inputCard.consentBody}
@@ -883,21 +886,21 @@ export default function SafeSignPage() {
                   <button
                     type="button"
                     onClick={() => openLegalModal('privacy')}
-                    className="inline font-medium text-[#1B365D] underline decoration-neutral-300 underline-offset-2 transition-colors hover:decoration-[#1B365D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D]"
+                    className="inline font-medium text-[#1E3A5F] underline decoration-slate-300 underline-offset-2 transition-colors hover:decoration-[#1E3A5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
                   >
                     {dict.inputCard.consentDetails}
                   </button>
                 </div>
               </div>
 
-              {/* 메인 CTA 버튼 (딥 잉크 네이비 #1B365D) */}
+              {/* 메인 CTA 버튼 (딥 네이비 #1E3A5F) */}
               <div className="space-y-2.5 pt-1">
                 <button
                   type="button"
                   disabled={!canAnalyze}
                   aria-busy={isLoading}
                   onClick={() => void handleAnalyze()}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#1B365D] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#152B4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-neutral-200 disabled:text-neutral-500"
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#1E3A5F] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#162C49] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
                 >
                   {isLoading ? (
                     <>
@@ -928,7 +931,7 @@ export default function SafeSignPage() {
                   </p>
                 ) : null}
 
-                <p className="text-center text-[11px] leading-relaxed text-neutral-500">
+                <p className="text-center text-[11px] leading-relaxed text-slate-500">
                   {dict.inputCard.analyzeDisclaimer}
                 </p>
 
@@ -939,24 +942,24 @@ export default function SafeSignPage() {
             </div>
           </section>
 
-          {/* 우측: 안내 / 진단 리포트 영역 (바깥쪽 카드 테두리 대신 얇은 세로 구분선) */}
+          {/* 우측: 안내 / 진단 리포트 영역 */}
           <div
             ref={resultSectionRef}
-            className="scroll-mt-20 space-y-8 border-t border-neutral-200/80 pt-8 lg:col-span-7 lg:border-t-0 lg:border-l lg:border-neutral-200/80 lg:pt-0 lg:pl-12"
+            className="scroll-mt-20 space-y-10 border-t border-slate-100 pt-10 lg:col-span-7 lg:border-t-0 lg:border-l lg:border-slate-100 lg:pt-0 lg:pl-14"
           >
             {isLoading ? (
               /* 로딩 진행 상태 */
               <div role="status" aria-live="polite" className="py-4">
-                <div className="mb-6 flex flex-col items-center justify-center border-b border-neutral-100 pb-6 text-center">
+                <div className="mb-6 flex flex-col items-center justify-center border-b border-slate-100 pb-6 text-center">
                   <SafeSignLogo variant="stacked" />
                 </div>
 
                 <div className="flex items-center gap-2.5">
                   <Loader2
-                    className="h-4 w-4 animate-spin text-[#1B365D]"
+                    className="h-4 w-4 animate-spin text-[#1E3A5F]"
                     aria-hidden="true"
                   />
-                  <span className="text-sm font-semibold text-[#141413]">
+                  <span className="text-sm font-semibold text-slate-900">
                     {isSampleLoading
                       ? uiLang === 'en'
                         ? 'Analyzing sample contract...'
@@ -966,36 +969,36 @@ export default function SafeSignPage() {
                 </div>
 
                 {isSampleLoading ? (
-                  <p className="mt-1.5 text-xs text-neutral-500">
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
                     {uiLang === 'en'
                       ? 'Your editor input stays untouched.'
                       : '좌측 입력창 내용은 그대로 유지된 채로 분석 중이에요.'}
                   </p>
                 ) : null}
 
-                <ul className="mt-5 divide-y divide-neutral-100">
+                <ul className="mt-5 divide-y divide-slate-100">
                   {dict.inputCard.loadingSteps.map((step, idx) => {
                     const isActive = idx === loadingStepIndex;
                     const isDone = idx < loadingStepIndex;
                     return (
                       <li
                         key={step}
-                        className="flex items-center justify-between gap-3 py-3 text-sm"
+                        className="flex items-center justify-between gap-3 py-3.5 text-sm"
                       >
                         <span
                           className={
                             isActive
-                              ? 'font-semibold text-[#141413]'
+                              ? 'font-semibold text-slate-900'
                               : isDone
-                                ? 'text-neutral-600'
-                                : 'text-neutral-400'
+                                ? 'text-slate-600'
+                                : 'text-slate-400'
                           }
                         >
                           {step}
                         </span>
                         {isDone ? (
                           <Check
-                            className="h-4 w-4 shrink-0 text-[#1B365D]"
+                            className="h-4 w-4 shrink-0 text-[#1E3A5F]"
                             aria-hidden="true"
                           />
                         ) : null}
@@ -1005,7 +1008,7 @@ export default function SafeSignPage() {
                 </ul>
               </div>
             ) : phase === 'success' && result ? (
-              /* 분석 완료: 진단 리포트 + 담백한 30초 피드백 섹션 */
+              /* 분석 완료: 진단 리포트 + 30초 피드백 섹션 */
               <>
                 <ResultReport
                   result={result}
@@ -1028,14 +1031,14 @@ export default function SafeSignPage() {
 
                 <aside
                   aria-label={dict.feedback.sectionLabel}
-                  className="border-t border-neutral-200/80 pt-6"
+                  className="border-t border-slate-100 pt-7"
                 >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-[#141413]">
+                      <p className="text-sm font-semibold text-slate-900">
                         {dict.feedback.title}
                       </p>
-                      <p className="mt-1 text-xs leading-relaxed text-neutral-500">
+                      <p className="mt-1 text-xs leading-relaxed text-slate-500">
                         {dict.feedback.description}
                       </p>
                     </div>
@@ -1050,11 +1053,11 @@ export default function SafeSignPage() {
                           uiLang,
                         })
                       }
-                      className="inline-flex h-9 w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-4 text-xs font-medium text-neutral-700 transition-colors hover:bg-[#FAF9F6] hover:text-[#141413] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] sm:w-auto"
+                      className="inline-flex h-9 w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-xs font-medium text-slate-700 transition-colors hover:bg-[#F8FAFC] hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] sm:w-auto"
                     >
                       <span>{dict.feedback.ctaBtn}</span>
                       <ExternalLink
-                        className="h-3.5 w-3.5 shrink-0 text-neutral-400"
+                        className="h-3.5 w-3.5 shrink-0 text-slate-400"
                         aria-hidden="true"
                       />
                     </a>
@@ -1062,22 +1065,22 @@ export default function SafeSignPage() {
                 </aside>
               </>
             ) : (
-              /* 분석 전 안내: 영어 장식·01/02/03 번호·중복 샘플 바 없이 깔끔한 한글 타이포그래피 */
+              /* 분석 전 안내: 깔끔한 한글 타이포그래피와 넉넉한 여백 */
               <section aria-label={dict.hero.stepsLabel} className="pt-1">
-                <h2 className="text-lg font-bold tracking-tight text-[#141413] sm:text-xl">
+                <h2 className="text-balance text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
                   {dict.hero.tocTitle}
                 </h2>
-                <p className="mt-2 text-sm leading-relaxed text-neutral-500">
+                <p className="mt-2.5 text-balance text-sm leading-relaxed text-slate-500">
                   {dict.hero.subtitle}
                 </p>
 
-                <div className="mt-7 divide-y divide-neutral-200/70 border-t border-neutral-200/70">
+                <div className="mt-8 divide-y divide-slate-100 border-t border-slate-100">
                   {dict.hero.steps.map((item) => (
-                    <div key={item.title} className="py-5">
-                      <h3 className="text-[15px] font-semibold text-[#141413]">
+                    <div key={item.title} className="py-6">
+                      <h3 className="text-[15px] font-semibold tracking-tight text-slate-900">
                         {item.title}
                       </h3>
-                      <p className="mt-1.5 text-sm leading-relaxed text-neutral-600">
+                      <p className="mt-2 text-sm leading-relaxed text-slate-600">
                         {item.detail}
                       </p>
                     </div>
@@ -1089,39 +1092,39 @@ export default function SafeSignPage() {
         </div>
       </main>
 
-      {/* 담백한 하단 푸터 (영어 장식·모노스페이스 제거) */}
-      <footer className="mt-auto border-t border-neutral-200/80 bg-[#FAF9F6]">
-        <div className="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-3 px-5 py-5 text-xs text-neutral-500 sm:flex-row sm:items-center sm:px-8">
+      {/* 담백한 하단 푸터 */}
+      <footer className="mt-auto border-t border-slate-100 bg-[#F8FAFC]">
+        <div className="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-3 px-5 py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:px-8">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <div className="inline-flex items-center gap-1.5 font-semibold text-[#141413]">
+            <div className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
               <SafeSignLogo variant="mark" className="h-4 w-4" />
               <span>SafeSign</span>
             </div>
-            <span aria-hidden="true" className="text-neutral-300">
+            <span aria-hidden="true" className="text-slate-300">
               ·
             </span>
-            <p>{dict.footer.disclaimer}</p>
+            <p className="leading-relaxed">{dict.footer.disclaimer}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <button
               type="button"
               onClick={() => openLegalModal('disclaimer')}
-              className="text-neutral-500 transition-colors hover:text-[#141413] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D]"
+              className="text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
               {dict.footer.disclaimerLink}
             </button>
-            <span aria-hidden="true" className="text-neutral-300">
+            <span aria-hidden="true" className="text-slate-300">
               ·
             </span>
             <button
               type="button"
               onClick={() => openLegalModal('privacy')}
-              className="text-neutral-500 transition-colors hover:text-[#141413] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D]"
+              className="text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
               {dict.footer.privacyLink}
             </button>
-            <span aria-hidden="true" className="text-neutral-300">
+            <span aria-hidden="true" className="text-slate-300">
               ·
             </span>
             <a
@@ -1134,7 +1137,7 @@ export default function SafeSignPage() {
                   uiLang,
                 })
               }
-              className="inline-flex items-center gap-1 text-neutral-500 transition-colors hover:text-[#141413] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D]"
+              className="inline-flex items-center gap-1 text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
               <span>{dict.footer.feedbackLink}</span>
               <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />

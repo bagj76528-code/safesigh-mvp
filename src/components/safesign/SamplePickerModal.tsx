@@ -260,10 +260,10 @@ function SamplePickerModalContent({
                   aria-selected={isSelected}
                   aria-controls={previewPanelId}
                   onClick={() => handleSelectCategory(sample)}
-                  className={`h-9 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] ${
+                  className={`h-9 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
                     isSelected
-                      ? 'border-[#1B365D] bg-[#1B365D] text-white'
-                      : 'border-neutral-200 bg-white text-neutral-700 hover:bg-[#FAF9F6] hover:text-[#141413]'
+                      ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-[#F8FAFC] hover:text-slate-900'
                   }`}
                 >
                   {isEn ? sample.labelEn : sample.labelKo}
@@ -318,7 +318,7 @@ function SamplePickerModalContent({
             type="button"
             disabled={isLoading}
             onClick={() => onAnalyzeSample(sampleText, selectedSample)}
-            className="inline-flex h-9 w-full items-center justify-center rounded-lg bg-[#1B365D] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#152B4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+            className="inline-flex h-9 w-full items-center justify-center rounded-lg bg-[#1E3A5F] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#162C49] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
             {isEn ? 'Analyze This Sample' : '이 샘플로 분석하기'}
           </button>

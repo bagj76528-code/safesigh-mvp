@@ -23,13 +23,13 @@ interface OverallDocumentStyle {
 
 const OVERALL_STYLE_MAP: Record<OverallStatus, OverallDocumentStyle> = {
   DANGER: {
-    tagClass: 'bg-red-50 text-red-700',
+    tagClass: 'bg-red-100 text-red-700',
   },
   WARNING: {
-    tagClass: 'bg-amber-50 text-amber-800',
+    tagClass: 'bg-amber-100 text-amber-800',
   },
   SAFE: {
-    tagClass: 'bg-neutral-100 text-neutral-700',
+    tagClass: 'bg-slate-100 text-slate-700',
   },
 };
 
@@ -151,16 +151,16 @@ export function ResultReport({
       <section aria-label={copy.guideSectionLabel} className="space-y-4">
         <div className="py-2">
           {isSample ? (
-            <span className="mb-3 inline-flex items-center rounded-md bg-[#FAF9F6] px-2.5 py-0.5 text-xs font-medium text-neutral-600">
+            <span className="mb-3 inline-flex items-center rounded-full bg-[#F8FAFC] px-2.5 py-0.5 text-xs font-medium text-slate-600">
               {copy.sampleBadge}
             </span>
           ) : null}
 
-          <h2 className="text-base font-bold text-[#141413]">
+          <h2 className="text-base font-bold tracking-tight text-slate-900">
             {primaryMessage}
           </h2>
           {result.summary.trim() ? (
-            <p className="mt-1.5 text-sm leading-relaxed text-neutral-600">
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
               {result.summary}
             </p>
           ) : null}
@@ -169,7 +169,7 @@ export function ResultReport({
             <button
               type="button"
               onClick={onNewAnalysis}
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#1B365D] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#152B4A]"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#1E3A5F] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#162C49]"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{copy.resetNewBtn}</span>
@@ -177,7 +177,7 @@ export function ResultReport({
             <button
               type="button"
               onClick={onEditAndReanalyze}
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-4 text-xs font-medium text-neutral-700 transition-colors hover:bg-[#FAF9F6] hover:text-[#141413]"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-xs font-medium text-slate-700 transition-colors hover:bg-[#F8FAFC] hover:text-slate-900"
             >
               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{copy.resetEditBtn}</span>
@@ -214,31 +214,31 @@ export function ResultReport({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-semibold ${bannerStyle.tagClass}`}
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${bannerStyle.tagClass}`}
               >
                 {bannerCopy.label}
               </span>
               {isSample ? (
-                <span className="inline-flex items-center rounded-md bg-[#FAF9F6] px-2.5 py-0.5 text-xs font-medium text-neutral-600">
+                <span className="inline-flex items-center rounded-full bg-[#F8FAFC] px-2.5 py-0.5 text-xs font-medium text-slate-600">
                   {copy.sampleBadge}
                 </span>
               ) : null}
             </div>
 
             {frameworkLabel ? (
-              <span className="text-xs text-neutral-500">
+              <span className="text-xs text-slate-500">
                 {copy.frameworkBadgePrefix}:{' '}
-                <strong className="font-medium text-neutral-800">
+                <strong className="font-medium text-slate-800">
                   {frameworkLabel}
                 </strong>
               </span>
             ) : null}
           </div>
 
-          <h2 className="mt-3 text-lg font-bold tracking-tight text-[#141413] sm:text-xl">
+          <h2 className="mt-3 text-balance text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
             {bannerCopy.headline}
           </h2>
-          <p className="mt-2 text-sm leading-relaxed text-neutral-600">
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">
             {result.summary}
           </p>
 
@@ -246,7 +246,7 @@ export function ResultReport({
           <div
             role="img"
             aria-label={copy.progressBarAria(high, medium, low)}
-            className="mt-4 flex h-1.5 w-full overflow-hidden rounded-sm bg-neutral-100"
+            className="mt-4 flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
           >
             {high > 0 ? (
               <div
@@ -263,20 +263,20 @@ export function ResultReport({
             {low > 0 ? (
               <div
                 style={{ width: `${lowPct}%` }}
-                className="h-full bg-neutral-400"
+                className="h-full bg-slate-400"
               />
             ) : null}
           </div>
         </div>
 
         {/* 요약 카운트 바 + 전체 협의 멘트 한 번에 복사 */}
-        <div className="flex flex-col gap-3 border-y border-neutral-200/80 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 border-y border-slate-100 py-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
-            <span className="font-semibold text-[#141413]">
+            <span className="font-semibold text-slate-900">
               {copy.summaryQuickCount(high, medium)}
             </span>
-            <span className="text-neutral-300">·</span>
-            <span className="text-neutral-500">
+            <span className="text-slate-300">·</span>
+            <span className="text-slate-500">
               {copy.clausesSortMeta(result.clauses.length)}
             </span>
           </div>
@@ -285,10 +285,10 @@ export function ResultReport({
             <button
               type="button"
               onClick={() => void handleCopyAllReplies()}
-              className={`inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] sm:w-auto ${
+              className={`inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] sm:w-auto ${
                 allCopied
-                  ? 'border-[#1B365D] bg-[#1B365D] text-white'
-                  : 'border-neutral-200 bg-white text-neutral-700 hover:bg-[#FAF9F6] hover:text-[#141413]'
+                  ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-[#F8FAFC] hover:text-slate-900'
               }`}
             >
               {allCopied ? (
@@ -298,7 +298,7 @@ export function ResultReport({
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5 text-neutral-400" aria-hidden="true" />
+                  <Copy className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                   <span>{copy.copyAllBtn}</span>
                 </>
               )}
@@ -308,7 +308,7 @@ export function ResultReport({
 
         {/* 조항 분석 목록 */}
         {result.clauses.length > 0 ? (
-          <div className="divide-y divide-neutral-200/80 pt-2">
+          <div className="divide-y divide-slate-100 pt-2">
             {result.clauses.map((clause) => (
               <ClauseCard
                 key={clause.id}
@@ -319,20 +319,20 @@ export function ResultReport({
             ))}
           </div>
         ) : (
-          <div className="py-8 text-center text-sm text-neutral-500">
+          <div className="py-8 text-center text-sm text-slate-500">
             {copy.emptyClauses}
           </div>
         )}
 
         {/* 인라인 면책 안내 + 브랜드 시그니처 */}
-        <div className="mt-4 flex flex-col gap-2.5 rounded-lg bg-[#FAF9F6] px-4 py-3 text-[11px] leading-relaxed text-neutral-500 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-4 flex flex-col gap-2.5 rounded-lg bg-[#F8FAFC] px-4 py-3.5 text-[11px] leading-relaxed text-slate-500 sm:flex-row sm:items-center sm:justify-between">
           <p className="min-w-0 flex-1">
-            <strong className="font-semibold text-neutral-700">
+            <strong className="font-semibold text-slate-700">
               {copy.inlineDisclaimerPrefix}
             </strong>{' '}
             {copy.inlineDisclaimerBody}
           </p>
-          <div className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-neutral-400">
+          <div className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-slate-400">
             <SafeSignLogo variant="mark" className="h-4 w-4 opacity-75" />
             <span>SafeSign</span>
           </div>
@@ -344,10 +344,10 @@ export function ResultReport({
         <button
           type="button"
           onClick={() => void handleShareTool()}
-          className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] ${
+          className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
             shareCopied
-              ? 'border-[#1B365D] bg-[#1B365D] text-white'
-              : 'border-neutral-200 bg-white text-neutral-700 hover:bg-[#FAF9F6] hover:text-[#141413]'
+              ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+              : 'border-slate-200 bg-white text-slate-700 hover:bg-[#F8FAFC] hover:text-slate-900'
           }`}
         >
           {shareCopied ? (
@@ -357,7 +357,7 @@ export function ResultReport({
             </>
           ) : (
             <>
-              <Share2 className="h-3.5 w-3.5 text-neutral-400" aria-hidden="true" />
+              <Share2 className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
               <span>{copy.shareBtn}</span>
             </>
           )}
@@ -366,7 +366,7 @@ export function ResultReport({
         <button
           type="button"
           onClick={onNewAnalysis}
-          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#1B365D] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#152B4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D]"
+          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#1E3A5F] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#162C49] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
         >
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{copy.resetNewBtn}</span>
@@ -375,70 +375,70 @@ export function ResultReport({
         <button
           type="button"
           onClick={onEditAndReanalyze}
-          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-700 transition-colors hover:bg-[#FAF9F6] hover:text-[#141413] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D]"
+          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-[#F8FAFC] hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
         >
-          <Pencil className="h-3.5 w-3.5 text-neutral-400" aria-hidden="true" />
+          <Pencil className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
           <span>{copy.resetEditBtn}</span>
         </button>
       </div>
 
-      {/* 하단 3단 요금제: 체크마크 나열과 둥근 카드 테두리를 덜어낸 여백 중심 타이포그래피 */}
+      {/* 하단 3단 요금제: 여백 중심 타이포그래피 */}
       <aside
         aria-label={copy.pricing.sectionLabel}
-        className="border-t border-neutral-200/80 pt-8"
+        className="border-t border-slate-100 pt-9"
       >
-        <div className="mb-5">
-          <h3 className="text-base font-bold tracking-tight text-[#141413]">
+        <div className="mb-6">
+          <h3 className="text-base font-bold tracking-tight text-slate-900">
             {copy.pricing.title}
           </h3>
-          <p className="mt-1 text-xs leading-relaxed text-neutral-500 sm:text-sm">
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-500 sm:text-sm">
             {copy.pricing.subtitle}
           </p>
         </div>
 
-        <div className="grid grid-cols-1 divide-y divide-neutral-200/80 md:grid-cols-3 md:divide-x md:divide-y-0">
+        <div className="grid grid-cols-1 divide-y divide-slate-100 md:grid-cols-3 md:divide-x md:divide-y-0">
           {copy.pricing.plans.map((plan) => {
             const isRecommended = plan.id === recommended.planId;
             return (
               <div
                 key={plan.id}
-                className="flex flex-col py-5 first:pt-0 last:pb-0 md:px-5 md:py-1 md:first:pl-0 md:last:pr-0"
+                className="flex flex-col py-6 first:pt-0 last:pb-0 md:px-5 md:py-1 md:first:pl-0 md:last:pr-0"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-[#141413]">
+                  <span className="text-sm font-bold text-slate-900">
                     {plan.name}
                   </span>
                   {isRecommended ? (
-                    <span className="text-[11px] font-semibold text-[#1B365D]">
+                    <span className="text-[11px] font-semibold text-[#1E3A5F]">
                       {recommendedBadgeText}
                     </span>
                   ) : null}
                 </div>
 
                 <div className="mt-2 flex flex-wrap items-baseline gap-1.5">
-                  <span className="text-xl font-bold tracking-tight text-[#141413]">
+                  <span className="text-xl font-bold tracking-tight text-slate-900">
                     {plan.price}
                   </span>
-                  <span className="text-xs text-neutral-500">
+                  <span className="text-xs text-slate-500">
                     / {plan.unit}
                   </span>
                 </div>
 
-                <p className="mt-2 text-xs leading-relaxed text-neutral-500">
+                <p className="mt-2 text-xs leading-relaxed text-slate-500">
                   {plan.targetDescription}
                 </p>
 
-                <p className="mt-3 mb-5 flex-1 text-xs leading-relaxed text-neutral-700">
+                <p className="mt-3 mb-5 flex-1 text-xs leading-relaxed text-slate-700">
                   {plan.features.join(' · ')}
                 </p>
 
                 <button
                   type="button"
                   onClick={() => onOpenProModal(plan.id)}
-                  className={`mt-auto inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] ${
+                  className={`mt-auto inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
                     isRecommended
-                      ? 'bg-[#1B365D] text-white hover:bg-[#152B4A]'
-                      : 'border border-neutral-200 bg-white text-neutral-700 hover:bg-[#FAF9F6] hover:text-[#141413]'
+                      ? 'bg-[#1E3A5F] text-white hover:bg-[#162C49]'
+                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-[#F8FAFC] hover:text-slate-900'
                   }`}
                 >
                   {copy.pricing.ctaBtn}

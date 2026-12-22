@@ -2,21 +2,40 @@
 
 :root {
   --background: #ffffff;
-  --surface: #faf9f6;
-  --foreground: #141413;
-  --brand-navy: #1b365d;
+  --surface: #f8fafc;
+  --foreground: #0f172a;
+  --brand-navy: #1e3a5f;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont,
-    "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic",
-    "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Pretendard Variable", "Pretendard", var(--font-inter),
+    -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR",
+    "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+  overflow-wrap: break-word;
+}
+
+/* 한국어 모드 전역 어절 단위 줄바꿈(keep-all) 보장 */
+html[lang="ko"] body,
+[data-ui-lang="ko"] {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+[data-ui-lang="ko"] textarea,
+[data-ui-lang="ko"] textarea::placeholder {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+[data-ui-lang="en"] {
+  word-break: normal;
+  overflow-wrap: break-word;
 }

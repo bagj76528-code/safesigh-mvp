@@ -186,14 +186,14 @@ function ProWaitlistModalDialog({
             <button
               type="button"
               onClick={onClose}
-              className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#1B365D] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#152B4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D]"
+              className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#1E3A5F] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#162C49] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
               {copy.confirmBtn}
             </button>
           </div>
         ) : (
           <div>
-            <span className="text-xs font-semibold text-[#1B365D]">
+            <span className="text-xs font-semibold text-[#1E3A5F]">
               {copy.badge}
             </span>
 
@@ -221,8 +221,8 @@ function ProWaitlistModalDialog({
                         key={plan.id}
                         className={`flex min-h-[46px] cursor-pointer flex-row items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors sm:flex-col sm:items-start sm:justify-center sm:gap-0.5 ${
                           isChecked
-                            ? 'border-[#1B365D] bg-[#1B365D] text-white'
-                            : 'border-neutral-200 bg-white text-neutral-700 hover:bg-[#FAF9F6]'
+                            ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-[#F8FAFC]'
                         }`}
                       >
                         <input
@@ -329,7 +329,7 @@ function ProWaitlistModalDialog({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#1B365D] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#152B4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#1E3A5F] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#162C49] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isSubmitting ? (
                   <>
