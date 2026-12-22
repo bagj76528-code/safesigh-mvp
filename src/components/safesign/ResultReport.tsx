@@ -12,10 +12,7 @@ import { I18N } from '@/lib/i18n';
 import { copyTextWithFallback } from '@/lib/clipboard';
 import { SafeSignLogo } from '@/components/SafeSignLogo';
 import { ClauseCard } from './ClauseCard';
-import {
-  getRecommendedPlanInfo,
-  type PricingPlanId,
-} from './pricingPlans';
+import type { PricingPlanId } from './pricingPlans';
 
 interface OverallDocumentStyle {
   tagClass: string;
@@ -197,11 +194,10 @@ export function ResultReport({
   const mediumPct = totalCount > 0 ? (medium / totalCount) * 100 : 0;
   const lowPct = totalCount > 0 ? (low / totalCount) * 100 : 0;
 
-  const recommended = getRecommendedPlanInfo(category);
-  const recommendedBadgeText =
-    category === 'FREELANCE'
-      ? copy.pricing.freelanceBadge
-      : copy.pricing.defaultBadge;
+  const creditPlans = copy.pricing.plans.filter(
+    (plan) => plan.billingType === 'credit',
+  );
+  const isFreelanceCategory = category === 'FREELANCE';
 
   const frameworkLabel = result.appliedJurisdictionLabel?.trim();
 
@@ -382,13 +378,13 @@ export function ResultReport({
         </button>
       </div>
 
-      {/* 하단 3단 요금제: 여백 중심 타이포그래피 */}
+      {/* 하단 건당 결제(크레딧) 중심 2단 플랜 + 프리랜서용 슬림 배너 */}
       <aside
         aria-label={copy.pricing.sectionLabel}
         className="border-t border-slate-100 pt-9"
       >
         <div className="mb-6">
-          <h3 className="text-base font-bold tracking-tight text-slate-900">
+          <h3 className="text-balance text-base font-bold tracking-tight text-slate-900 sm:text-lg">
             {copy.pricing.title}
           </h3>
           <p className="mt-1.5 text-xs leading-relaxed text-slate-500 sm:text-sm">
@@ -396,27 +392,33 @@ export function ResultReport({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 divide-y divide-slate-100 md:grid-cols-3 md:divide-x md:divide-y-0">
-          {copy.pricing.plans.map((plan) => {
-            const isRecommended = plan.id === recommended.planId;
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {creditPlans.map((plan) => {
+            const isPopular = plan.id === 'pack3_6900';
             return (
               <div
                 key={plan.id}
-                className="flex flex-col py-6 first:pt-0 last:pb-0 md:px-5 md:py-1 md:first:pl-0 md:last:pr-0"
+                className={`flex flex-col rounded-xl border bg-white p-5 sm:p-6 ${
+                  isPopular ? 'border-[#1E293B]/35' : 'border-slate-200'
+                }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-slate-900">
+                  <span className="text-[15px] font-bold tracking-tight text-slate-900">
                     {plan.name}
                   </span>
-                  {isRecommended ? (
-                    <span className="text-[11px] font-semibold text-[#1E3A5F]">
-                      {recommendedBadgeText}
+                  {isPopular ? (
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-[#1E293B]">
+                      {copy.pricing.popularBadge}
+                    </span>
+                  ) : plan.tag ? (
+                    <span className="text-xs font-medium text-slate-400">
+                      {plan.tag}
                     </span>
                   ) : null}
                 </div>
 
-                <div className="mt-2 flex flex-wrap items-baseline gap-1.5">
-                  <span className="text-xl font-bold tracking-tight text-slate-900">
+                <div className="mt-3 flex flex-wrap items-baseline gap-1.5">
+                  <span className="text-2xl font-bold tracking-tight text-slate-900">
                     {plan.price}
                   </span>
                   <span className="text-xs text-slate-500">
@@ -428,17 +430,27 @@ export function ResultReport({
                   {plan.targetDescription}
                 </p>
 
-                <p className="mt-3 mb-5 flex-1 text-xs leading-relaxed text-slate-700">
-                  {plan.features.join(' · ')}
-                </p>
+                <ul className="mt-4 mb-6 flex-1 space-y-2 border-t border-slate-100 pt-4 text-xs leading-relaxed text-slate-700">
+                  {plan.features.map((feature) => (
+                    <li key={feature} className="flex items-start gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="mt-0.5 shrink-0 font-bold text-slate-400"
+                      >
+                        ·
+                      </span>
+                      <span>{feature}</span>
+                    </li>
+                  ))}
+                </ul>
 
                 <button
                   type="button"
                   onClick={() => onOpenProModal(plan.id)}
-                  className={`mt-auto inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
-                    isRecommended
-                      ? 'bg-[#1E3A5F] text-white hover:bg-[#162C49]'
-                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-[#F8FAFC] hover:text-slate-900'
+                  className={`mt-auto inline-flex h-10 w-full items-center justify-center rounded-lg px-4 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E293B] focus-visible:ring-offset-1 ${
+                    isPopular
+                      ? 'bg-[#1E293B] text-white hover:bg-[#0F172A]'
+                      : 'border border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-[#F8FAFC]'
                   }`}
                 >
                   {copy.pricing.ctaBtn}
@@ -446,6 +458,25 @@ export function ResultReport({
               </div>
             );
           })}
+        </div>
+
+        {/* 프리랜서·1인 사업자용 월 구독 슬림 배너 */}
+        <div
+          className={`mt-4 flex flex-col items-start justify-between gap-2.5 rounded-xl border bg-slate-50 px-4 py-3.5 sm:flex-row sm:items-center sm:px-5 ${
+            isFreelanceCategory ? 'border-slate-300' : 'border-slate-200'
+          }`}
+        >
+          <p className="text-xs leading-relaxed text-slate-600 sm:text-[13px]">
+            {copy.pricing.freelancerBanner.prompt}
+          </p>
+          <button
+            type="button"
+            onClick={() => onOpenProModal('pro_sub_9900')}
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#1E293B] underline-offset-4 transition-colors hover:text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E293B]"
+          >
+            <span>{copy.pricing.freelancerBanner.cta}</span>
+            <span aria-hidden="true">→</span>
+          </button>
         </div>
       </aside>
 

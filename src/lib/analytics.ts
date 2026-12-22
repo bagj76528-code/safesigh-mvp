@@ -40,7 +40,7 @@ export interface SafeSignAnalyticsEvents {
 }
 
 export function toAnalyticsPlanKey(planId: PricingPlanId): AnalyticsPlanKey {
-  if (planId === 'single_3900') return 'single';
+  if (planId === 'single_2900') return 'single';
   if (planId === 'pro_sub_9900') return 'pro';
   return 'pack3';
 }

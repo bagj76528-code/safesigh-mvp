@@ -20,6 +20,10 @@ const ALLOWED_FEATURES = new Set([
 ]);
 
 const ALLOWED_PLANS = new Set([
+  'single_2900 (1건 정밀 패스 2,900원)',
+  'pack3_6900 (3건 묶음 패스 6,900원)',
+  'pro_sub_9900 (월 구독 플랜 9,900원)',
+  // 기존 캐시 클라이언트 호환용
   'single_3900 (단건 패스 3,900원)',
   'pack3_6900 (시즌 3회권 6,900원)',
   'pro_sub_9900 (PRO 구독 월 9,900원)',
@@ -143,7 +147,7 @@ export async function POST(request: NextRequest) {
     typeof body.selected_plan === 'string' ? body.selected_plan.trim() : '';
   const selectedPlan = ALLOWED_PLANS.has(rawSelectedPlan)
     ? rawSelectedPlan
-    : 'pack3_6900 (시즌 3회권 6,900원)';
+    : 'pack3_6900 (3건 묶음 패스 6,900원)';
 
   const uiLang: UiLang = isUiLang(body.ui_lang) ? body.ui_lang : 'ko';
 

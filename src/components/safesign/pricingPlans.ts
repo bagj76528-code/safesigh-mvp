@@ -1,9 +1,10 @@
 import type { ContractCategory } from '@/types/contract';
 
-export type PricingPlanId = 'single_3900' | 'pack3_6900' | 'pro_sub_9900';
+export type PricingPlanId = 'single_2900' | 'pack3_6900' | 'pro_sub_9900';
 
 export interface PricingPlan {
   id: PricingPlanId;
+  billingType: 'credit' | 'subscription';
   name: string;
   shortLabel: string;
   price: string;
@@ -15,42 +16,45 @@ export interface PricingPlan {
 
 export const PRICING_PLANS: readonly PricingPlan[] = [
   {
-    id: 'single_3900',
-    name: '단건 패스',
-    shortLabel: '단건 3,900원',
-    price: '3,900원',
+    id: 'single_2900',
+    billingType: 'credit',
+    name: '1건 정밀 패스',
+    shortLabel: '1건 2,900원',
+    price: '2,900원',
     unit: '1건',
-    payloadValue: 'single_3900 (단건 패스 3,900원)',
-    targetDescription: '당장 서명 앞둔 알바·원룸 계약서 1건 정리',
+    payloadValue: 'single_2900 (1건 정밀 패스 2,900원)',
+    targetDescription: '당장 서명 앞둔 알바·원룸 계약서 1건',
     features: [
-      '계약서 전체 체크포인트 PDF 정리본',
-      '[정중 / 단호] 협의 메시지 전체 템플릿',
+      '위험 조항 정밀 리포트 PDF 저장',
+      '정중/단호 협의 메시지 전체 복사',
     ],
   },
   {
     id: 'pack3_6900',
-    name: '시즌 3회권',
-    shortLabel: '3회권 6,900원',
+    billingType: 'credit',
+    name: '3건 묶음 패스',
+    shortLabel: '3건 6,900원',
     price: '6,900원',
-    unit: '3건 (90일)',
-    payloadValue: 'pack3_6900 (시즌 3회권 6,900원)',
-    targetDescription: '수정본 재검토·여러 집 비교용',
+    unit: '3건 (유효기간 1년)',
+    payloadValue: 'pack3_6900 (3건 묶음 패스 6,900원)',
+    targetDescription: '수정본 재검토 · 여러 집/조건 비교용',
     features: [
-      '단건 패스 기능 3회 이용',
-      '수정 전·후 계약서 변경점 대조(Diff) 도구',
+      '정밀 패스 기능 3회 이용',
+      '수정 전·후 계약서 변경점 대조(Diff)',
     ],
   },
   {
     id: 'pro_sub_9900',
-    name: 'PRO 구독',
-    shortLabel: 'PRO 월 9,900원',
+    billingType: 'subscription',
+    name: '월 구독 플랜',
+    shortLabel: '월 구독 9,900원',
     price: '월 9,900원',
     unit: '월 30건',
-    payloadValue: 'pro_sub_9900 (PRO 구독 월 9,900원)',
-    targetDescription: '외주 계약이 잦은 프리랜서·1인 사업자',
+    payloadValue: 'pro_sub_9900 (월 구독 플랜 9,900원)',
+    targetDescription: '매달 계약서를 자주 검토하는 프리랜서·1인 사업자',
     features: [
-      '월 30건 정밀 분석 및 PDF 정리본',
-      '직종별 체크리스트 & 변경점 대조 도구',
+      '월 30건 정밀 리포트 PDF 저장',
+      '직종별 체크리스트 & 변경점 대조(Diff)',
     ],
   },
 ] as const;
@@ -74,6 +78,6 @@ export function getRecommendedPlanInfo(category: ContractCategory): {
 
   return {
     planId: 'pack3_6900',
-    badgeText: '수정본 재검토 추천',
+    badgeText: '가장 많이 선택',
   };
 }

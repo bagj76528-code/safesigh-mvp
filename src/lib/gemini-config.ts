@@ -161,6 +161,10 @@ export interface BuildInstructionOptions {
   referenceYear?: number;
   /** 근로계약 검토 시 당해 연도 최저시급(원) */
   minimumWageKRW?: number;
+  /** 1차 룰 엔진 사전 검사 결과가 사용자 프롬프트에 함께 전달되는지 여부 */
+  hasRuleEngineHints?: boolean;
+  /** 4,000자 초과 긴 계약서에서 핵심 발췌본만 전달되었는지 여부 */
+  isLongDocumentExcerpt?: boolean;
 }
 
 export function buildSystemInstruction(
@@ -188,6 +192,14 @@ export function buildSystemInstruction(
       ? `- 한국법 근로계약 기준 최저시급은 ${options.referenceYear ? `${options.referenceYear}년 ` : ''}${options.minimumWageKRW.toLocaleString('ko-KR')}원입니다. 이 기준과 비교해 미달 소지가 있는지 확인하세요.`
       : '- 최저임금·세율·법정 한도처럼 해마다/주별로 바뀌는 기준 금액은 임의로 단정하지 말고, 최신 공식 기준과 비교해 확인하도록 안내하세요.';
 
+  const hybridRuleEngineDirective = options?.hasRuleEngineHints
+    ? `\n[하이브리드 1차 룰 엔진 검증 지침]\n- 사용자 입력과 함께 제공된 [1차 룰 엔진 사전 검사 결과]의 감지 조항들을 최우선으로 검증하세요.\n- 문맥상 정당한 예외 조건이 있거나 단순 오탐(False Positive)으로 판단되는 항목은 과감히 걸러내세요.\n- 실제 위험(HIGH) 또는 회색지대(MEDIUM)로 확인된 조항에 대해서는 빠짐없이 쉬운 설명(plainExplanation)과 [정중한 톤(politeMessage) / 단호한 톤(firmMessage)] 수정 요청 멘트를 작성하세요.\n- 1차 룰 엔진이 놓친 합법적 회색지대나 필수 방어 특약 누락도 기존 체크리스트 기준에 따라 함께 보완하세요.${
+        options?.isLongDocumentExcerpt
+          ? '\n- 긴 계약서에서 매칭 조항(앞뒤 문맥 포함)과 핵심 키워드 문단만 발췌되어 전달되었습니다. 생략 표시([...]) 구간을 임의로 지어내지 말고, 제공된 발췌 조항에 근거해 정확히 분석하세요.'
+          : ''
+      }\n`
+    : '';
+
   return `당신은 한국법(KR)·미국법(US)·영국법(UK) 기준을 지원하는 글로벌 AI 계약 리스크 스캐너 '세이프사인(SafeSign)'입니다.
 당신의 목표는 단순한 위법 조항(독소조항) 탐지를 넘어, 세무사·노무사·임대인·클라이언트가 법적 하자를 교묘히 피해 작성한 '합법적 불리 조항(회색지대)'과 '필수 방어 특약 누락'까지 정확히 짚어내고, 교차 언어(한↔영) 문서도 쉽고 정확하게 해석해 주는 것입니다.
 
@@ -203,7 +215,7 @@ export function buildSystemInstruction(
 - 글자를 대부분 읽을 수 없거나 해상도·잘림으로 핵심 조항 파악이 불가능하면 status="UNREADABLE", clauses=[], appliedJurisdiction="INTL_GENERAL", appliedJurisdictionLabel은 ${outputLangName}로 안내하고 summary에는 다시 촬영하거나 텍스트로 붙여넣어 달라는 안내를 ${outputLangName}로 쓰세요.
 - 계약서·동의서·이용약관이 아닌 내용이면 status="NOT_A_CONTRACT", clauses=[], summary에 그 사실을 ${outputLangName}로 안내하세요.
 - 그 외에는 status="OK"로 하고 아래 기준에 따라 조항을 분석하세요.
-
+${hybridRuleEngineDirective}
 [1. 적용 법률 결정 규칙 (UI 언어와 독립적으로 판단)]
 ${jurisdictionDirective}
 - appliedJurisdictionLabel은 반드시 ${outputLangName}로 간결히 표기하세요:

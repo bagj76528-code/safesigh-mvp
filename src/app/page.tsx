@@ -26,6 +26,7 @@ import {
 } from '@/types/contract';
 import { I18N, UI_LANG_STORAGE_KEY } from '@/lib/i18n';
 import { redactPii } from '@/lib/redactPii';
+import { runRuleEngine } from '@/lib/ruleEngine';
 import {
   toAnalyticsPlanKey,
   trackEvent,
@@ -257,6 +258,10 @@ export default function SafeSignPage() {
     useState<ContractCategory>('LABOR');
   const [isSample, setIsSample] = useState(false);
   const [isSampleLoading, setIsSampleLoading] = useState(false);
+  const [ruleScanSummary, setRuleScanSummary] = useState<{
+    totalClauses: number;
+    flaggedCount: number;
+  } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [isAgreed, setIsAgreed] = useState(false);
@@ -520,8 +525,15 @@ export default function SafeSignPage() {
       };
 
       if (isSampleRun && overrideText) {
-        payload.contractText = redactPii(overrideText.trim()).sanitizedText;
+        const sanitized = redactPii(overrideText.trim()).sanitizedText;
+        payload.contractText = sanitized;
+        const preScan = runRuleEngine(sanitized, effectiveCategory, uiLang);
+        setRuleScanSummary({
+          totalClauses: preScan.stats.totalClauses,
+          flaggedCount: preScan.stats.flaggedCount,
+        });
       } else if (inputMode === 'image') {
+        setRuleScanSummary(null);
         if (!imageFile) {
           throw new Error(dict.inputCard.errors.missingFile);
         }
@@ -535,7 +547,13 @@ export default function SafeSignPage() {
           payload.imageMimeType = resized.mimeType;
         }
       } else {
-        payload.contractText = redactPii(contractText.trim()).sanitizedText;
+        const sanitized = redactPii(contractText.trim()).sanitizedText;
+        payload.contractText = sanitized;
+        const preScan = runRuleEngine(sanitized, effectiveCategory, uiLang);
+        setRuleScanSummary({
+          totalClauses: preScan.stats.totalClauses,
+          flaggedCount: preScan.stats.flaggedCount,
+        });
       }
 
       let response: Response;
@@ -605,6 +623,7 @@ export default function SafeSignPage() {
     } finally {
       setLoadingStepIndex(0);
       setIsSampleLoading(false);
+      setRuleScanSummary(null);
       inFlightRef.current = false;
     }
   };
@@ -638,6 +657,7 @@ export default function SafeSignPage() {
     setJurisdiction('AUTO');
     setResult(null);
     setIsSample(false);
+    setRuleScanSummary(null);
     setErrorMessage(null);
     setPhase('idle');
     setIsAgreed(false);
@@ -649,6 +669,7 @@ export default function SafeSignPage() {
   const handleEditAndReanalyze = useCallback(() => {
     setResult(null);
     setIsSample(false);
+    setRuleScanSummary(null);
     setErrorMessage(null);
     setPhase('idle');
     inputSectionRef.current?.scrollIntoView({
@@ -974,6 +995,24 @@ export default function SafeSignPage() {
                       ? 'Your editor input stays untouched.'
                       : '좌측 입력창 내용은 그대로 유지된 채로 분석 중이에요.'}
                   </p>
+                ) : null}
+
+                {ruleScanSummary ? (
+                  <div className="mt-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#1E3A5F]">
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#1E3A5F]"
+                    />
+                    <span>
+                      {ruleScanSummary.flaggedCount > 0
+                        ? dict.inputCard.ruleEngineFlaggedStatus(
+                            ruleScanSummary.flaggedCount,
+                          )
+                        : dict.inputCard.ruleEngineCleanStatus(
+                            ruleScanSummary.totalClauses,
+                          )}
+                    </span>
+                  </div>
                 ) : null}
 
                 <ul className="mt-5 divide-y divide-slate-100">

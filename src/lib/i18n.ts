@@ -13,7 +13,9 @@ export const UI_LANG_STORAGE_KEY = 'safesign_ui_lang';
 
 export interface LocalizedPlanCopy {
   id: PricingPlanId;
+  billingType: 'credit' | 'subscription';
   name: string;
+  tag?: string;
   shortLabel: string;
   price: string;
   unit: string;
@@ -106,6 +108,8 @@ export interface UiDictionary {
     analyzeBtnLocked: string;
     analyzeDisclaimer: string;
     loadingSteps: readonly [string, string, string];
+    ruleEngineFlaggedStatus: (flaggedCount: number) => string;
+    ruleEngineCleanStatus: (totalClauses: number) => string;
   };
   report: {
     sectionLabel: string;
@@ -161,9 +165,12 @@ export interface UiDictionary {
       badge: string;
       title: string;
       subtitle: string;
-      freelanceBadge: string;
-      defaultBadge: string;
+      popularBadge: string;
       ctaBtn: string;
+      freelancerBanner: {
+        prompt: string;
+        cta: string;
+      };
       plans: readonly LocalizedPlanCopy[];
     };
     resetNewBtn: string;
@@ -379,6 +386,10 @@ export const I18N: Record<UiLang, UiDictionary> = {
         '독소조항 여부를 대조 중입니다...',
         '수정 요청 멘트를 작성 중입니다...',
       ],
+      ruleEngineFlaggedStatus: (flaggedCount) =>
+        `1차 규칙 검사 완료 · ${flaggedCount}개 의심 조항 정밀 분석 중...`,
+      ruleEngineCleanStatus: (totalClauses) =>
+        `1차 규칙 검사 완료 · ${totalClauses}개 조항 회색지대 정밀 검토 중...`,
     },
     report: {
       sectionLabel: '계약서 분석 리포트',
@@ -456,49 +467,58 @@ export const I18N: Record<UiLang, UiDictionary> = {
         copyFailToast: '직접 복사해 주세요.',
       },
       pricing: {
-        sectionLabel: '정식 버전 플랜 안내',
+        sectionLabel: '정식 오픈 예정 플랜',
         badge: '정식 오픈 예정',
-        title: 'PDF 정리본과 변경점 대조가 필요하신가요?',
+        title: '구독 없이, 계약서 쓸 때만 가볍게.',
         subtitle:
-          '필요한 플랜을 선택해 두시면 정식 오픈 시 얼리버드 혜택을 가장 먼저 보내드려요.',
-        freelanceBadge: '프리랜서 추천',
-        defaultBadge: '수정본 재검토 추천',
-        ctaBtn: '이 플랜 오픈 알림 받기',
+          '필요한 패스를 골라 오픈 알림을 신청해 두시면, 정식 출시 시 얼리버드 혜택을 가장 먼저 보내드려요.',
+        popularBadge: '가장 많이 선택',
+        ctaBtn: '오픈 알림 받기',
+        freelancerBanner: {
+          prompt: '매달 계약서를 자주 검토하는 프리랜서·1인 사업자이신가요?',
+          cta: '월 구독 플랜 알림 신청',
+        },
         plans: [
           {
-            id: 'single_3900',
-            name: '단건 패스',
-            shortLabel: '단건 3,900원',
-            price: '3,900원',
+            id: 'single_2900',
+            billingType: 'credit',
+            name: '1건 정밀 패스',
+            tag: '단건 결제',
+            shortLabel: '1건 2,900원',
+            price: '2,900원',
             unit: '1건',
-            targetDescription: '당장 서명 앞둔 알바·원룸 계약서 1건 정리',
+            targetDescription: '당장 서명 앞둔 알바·원룸 계약서 1건',
             features: [
-              '계약서 전체 체크포인트 PDF 정리본',
-              '[정중 / 단호] 협의 메시지 전체 템플릿',
+              '위험 조항 정밀 리포트 PDF 저장',
+              '정중/단호 협의 메시지 전체 복사',
             ],
           },
           {
             id: 'pack3_6900',
-            name: '시즌 3회권',
-            shortLabel: '3회권 6,900원',
+            billingType: 'credit',
+            name: '3건 묶음 패스',
+            tag: '추천',
+            shortLabel: '3건 6,900원',
             price: '6,900원',
-            unit: '3건 (90일)',
-            targetDescription: '수정본 재검토·여러 집 비교용',
+            unit: '3건 (유효기간 1년)',
+            targetDescription: '수정본 재검토 · 여러 집/조건 비교용',
             features: [
-              '단건 패스 기능 3회 이용',
-              '수정 전·후 계약서 변경점 대조(Diff) 도구',
+              '정밀 패스 기능 3회 이용',
+              '수정 전·후 계약서 변경점 대조(Diff)',
             ],
           },
           {
             id: 'pro_sub_9900',
-            name: 'PRO 구독',
-            shortLabel: 'PRO 월 9,900원',
+            billingType: 'subscription',
+            name: '월 구독 플랜',
+            tag: '프리랜서·사업자',
+            shortLabel: '월 구독 9,900원',
             price: '월 9,900원',
             unit: '월 30건',
-            targetDescription: '외주 계약이 잦은 프리랜서·1인 사업자',
+            targetDescription: '매달 계약서를 자주 검토하는 프리랜서·1인 사업자',
             features: [
-              '월 30건 정밀 분석 및 PDF 정리본',
-              '직종별 체크리스트 & 변경점 대조 도구',
+              '월 30건 정밀 리포트 PDF 저장',
+              '직종별 체크리스트 & 변경점 대조(Diff)',
             ],
           },
         ],
@@ -836,6 +856,10 @@ export const I18N: Record<UiLang, UiDictionary> = {
         'Checking legal risks & gray areas...',
         'Drafting negotiation messages...',
       ],
+      ruleEngineFlaggedStatus: (flaggedCount) =>
+        `Rule check complete · Deep-scanning ${flaggedCount} flagged clause${flaggedCount === 1 ? '' : 's'}...`,
+      ruleEngineCleanStatus: (totalClauses) =>
+        `Rule check complete · Reviewing ${totalClauses} clause${totalClauses === 1 ? '' : 's'} for gray areas...`,
     },
     report: {
       sectionLabel: 'Contract Analysis Report',
@@ -915,50 +939,60 @@ export const I18N: Record<UiLang, UiDictionary> = {
       pricing: {
         sectionLabel: 'Upcoming Plans',
         badge: 'Coming soon',
-        title: 'Need PDF summaries & revision diff tools?',
+        title: 'No subscription. Pay only when you sign.',
         subtitle:
-          'Pick the plan that fits your workflow to get early-bird access at launch.',
-        freelanceBadge: 'Best for Freelancers',
-        defaultBadge: 'Best for Revisions',
-        ctaBtn: 'Notify Me on Launch',
+          'Reserve a launch alert for the credit pass you need and get early-bird access first.',
+        popularBadge: 'Most Popular',
+        ctaBtn: 'Get Launch Alert',
+        freelancerBanner: {
+          prompt:
+            'Reviewing contracts every month as a freelancer or solo founder?',
+          cta: 'Monthly plan alert',
+        },
         plans: [
           {
-            id: 'single_3900',
-            name: 'Single Pass',
-            shortLabel: 'Single ₩3,900 (~$3)',
-            price: '₩3,900',
-            unit: '1 scan (~$3)',
-            usdHint: '~$3',
-            targetDescription: 'One urgent lease or job contract before signing',
+            id: 'single_2900',
+            billingType: 'credit',
+            name: 'Single Review Pass',
+            tag: 'One-time',
+            shortLabel: '$2.9 · 1 review',
+            price: '$2.9',
+            unit: '1 review',
+            targetDescription:
+              'One urgent lease or employment contract before signing',
             features: [
-              'Full contract checkpoint PDF summary',
-              '[Polite / Firm] full negotiation message templates',
+              'Full risk report PDF export',
+              'Copy all Polite & Firm negotiation replies',
             ],
           },
           {
             id: 'pack3_6900',
-            name: '3-Pack Pass',
-            shortLabel: '3-Pack ₩6,900 (~$5)',
-            price: '₩6,900',
-            unit: '3 scans / 90d (~$5)',
-            usdHint: '~$5',
-            targetDescription: 'Re-checking revised drafts or comparing offers',
+            billingType: 'credit',
+            name: '3-Review Bundle',
+            tag: 'Recommended',
+            shortLabel: '$6.9 · 3 reviews',
+            price: '$6.9',
+            unit: '3 reviews (Valid 1 yr)',
+            targetDescription:
+              'Re-checking revised drafts or comparing multiple offers',
             features: [
-              '3 full Single Pass scans (valid 90 days)',
-              'Before & after contract revision Diff tool',
+              '3 full Single Review Pass credits',
+              'Before & after contract revision diff',
             ],
           },
           {
             id: 'pro_sub_9900',
-            name: 'PRO Plan',
-            shortLabel: 'PRO ₩9,900/mo (~$7)',
-            price: '₩9,900/mo',
-            unit: '30 scans/mo (~$7)',
-            usdHint: '~$7',
-            targetDescription: 'Freelancers, agencies & solo founders',
+            billingType: 'subscription',
+            name: 'Monthly Plan',
+            tag: 'Freelancers',
+            shortLabel: '$9.9/mo · 30 reviews',
+            price: '$9.9/mo',
+            unit: '30 reviews/mo',
+            targetDescription:
+              'Freelancers and solo founders reviewing contracts monthly',
             features: [
-              '30 deep scans & PDF summaries per month',
-              'Role-specific checklists & revision Diff tool',
+              '30 deep review PDF exports per month',
+              'Role-specific checklists & revision diff',
             ],
           },
         ],

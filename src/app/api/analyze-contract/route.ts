@@ -15,6 +15,11 @@ import {
   type RateLimitScope,
 } from '@/lib/rateLimit';
 import {
+  LONG_DOCUMENT_CHAR_THRESHOLD,
+  formatRuleHintsForLlm,
+  runRuleEngine,
+} from '@/lib/ruleEngine';
+import {
   isAnalysisStatus,
   isAppliedJurisdictionCode,
   isContractCategory,
@@ -384,6 +389,8 @@ export async function POST(request: NextRequest) {
   }
 
   const parts: Part[] = [];
+  let hasRuleEngineHints = false;
+  let isLongDocumentExcerpt = false;
 
   if (rawFileBase64) {
     let detectedMime: string | undefined;
@@ -456,8 +463,37 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // 1차 룰 엔진 실행 (토큰 절감 + 핵심 독소조항 사전 탐지)
+    const ruleResult = runRuleEngine(rawText, category, uiLang);
+    const ruleHintsText = formatRuleHintsForLlm(ruleResult);
+    hasRuleEngineHints = true;
+    isLongDocumentExcerpt = rawText.length > LONG_DOCUMENT_CHAR_THRESHOLD;
+
+    const contractBodyForLlm = isLongDocumentExcerpt
+      ? ruleResult.focusedExcerpt
+      : rawText;
+
+    console.info(
+      '[SafeSign HybridRuleEngine]',
+      JSON.stringify({
+        category,
+        mode: isLongDocumentExcerpt ? 'excerpt' : 'full',
+        totalClauses: ruleResult.stats.totalClauses,
+        flaggedCount: ruleResult.stats.flaggedCount,
+        originalLength: ruleResult.stats.originalLength,
+        sentLength: contractBodyForLlm.length,
+      }),
+    );
+
+    const bodyHeader = isLongDocumentExcerpt
+      ? `[긴 계약서 핵심 발췌본 시작 (원문 ${ruleResult.stats.originalLength}자 → 핵심 발췌 ${contractBodyForLlm.length}자)]`
+      : '[계약서 원문 시작]';
+    const bodyFooter = isLongDocumentExcerpt
+      ? '[긴 계약서 핵심 발췌본 끝]'
+      : '[계약서 원문 끝]';
+
     parts.push({
-      text: `아래 계약서 텍스트를 시스템 규칙에 따라 JSON 형식으로 분석해 주세요.\n\n[계약서 원문 시작]\n${rawText}\n[계약서 원문 끝]`,
+      text: `아래 1차 룰 엔진 사전 검사 결과와 계약서 내용을 시스템 규칙에 따라 정밀 검증하고 JSON 형식으로 분석해 주세요.\n\n${ruleHintsText}\n\n${bodyHeader}\n${contractBodyForLlm}\n${bodyFooter}`,
     });
   }
 
@@ -467,6 +503,8 @@ export async function POST(request: NextRequest) {
     const systemInstruction = buildSystemInstruction(category, {
       uiLang,
       jurisdiction,
+      hasRuleEngineHints,
+      isLongDocumentExcerpt,
     });
 
     let responseText: string | undefined;

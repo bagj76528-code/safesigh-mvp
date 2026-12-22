@@ -221,7 +221,7 @@ function ProWaitlistModalDialog({
                         key={plan.id}
                         className={`flex min-h-[46px] cursor-pointer flex-row items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors sm:flex-col sm:items-start sm:justify-center sm:gap-0.5 ${
                           isChecked
-                            ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                            ? 'border-[#1E293B] bg-[#1E293B] text-white'
                             : 'border-slate-200 bg-white text-slate-700 hover:bg-[#F8FAFC]'
                         }`}
                       >
@@ -329,7 +329,7 @@ function ProWaitlistModalDialog({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#1E3A5F] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#162C49] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#1E293B] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E293B] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isSubmitting ? (
                   <>
