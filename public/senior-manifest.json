@@ -1,0 +1,32 @@
+{
+  "id": "/senior",
+  "name": "세이프사인 큰글씨",
+  "short_name": "큰글씨 계약서",
+  "description": "사진만 찍으면 어려운 계약서를 쉬운 말과 큰 소리로 알려드려요.",
+  "start_url": "/senior",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F2F4F6",
+  "theme_color": "#1E3A5F",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "/icons/senior-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/senior-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/senior-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

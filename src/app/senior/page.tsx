@@ -23,10 +23,13 @@ import {
   Images,
   Loader2,
   Plus,
+  PlusSquare,
   RotateCcw,
   RotateCw,
+  Share,
   Share2,
   ShieldCheck,
+  Smartphone,
   Square,
   Trash2,
   Type,
@@ -61,6 +64,12 @@ const SENIOR_SAMPLE_CONTRACT = `부동산(원룸) 임대차 계약서
 type SeniorPhase = 'idle' | 'review' | 'analyzing' | 'result';
 type AudioStatus = 'idle' | 'loading' | 'playing';
 type CloseGuardTarget = 'new' | 'home' | null;
+type InstallGuideEnv = 'kakaotalk' | 'ios' | 'other' | null;
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 interface NoticeBanner {
   tone: 'danger' | 'info';
@@ -217,6 +226,44 @@ function writeStoredFlag(key: string, value: boolean): void {
 
 function getServerFalse(): boolean {
   return false;
+}
+
+function subscribeStandalone(callback: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return () => {};
+  }
+  const mql = window.matchMedia('(display-mode: standalone)');
+  if (typeof mql.addEventListener === 'function') {
+    mql.addEventListener('change', callback);
+    return () => mql.removeEventListener('change', callback);
+  }
+  return () => {};
+}
+
+function getStandaloneSnapshot(): boolean {
+  if (typeof window === 'undefined') return false;
+  const mediaStandalone =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(display-mode: standalone)').matches;
+  const iosStandalone = Boolean(
+    (navigator as Navigator & { standalone?: boolean }).standalone,
+  );
+  return mediaStandalone || iosStandalone;
+}
+
+function detectInstallGuideEnv(): Exclude<InstallGuideEnv, null> {
+  if (typeof navigator === 'undefined') return 'other';
+  const ua = navigator.userAgent || '';
+  if (/KAKAOTALK/i.test(ua)) {
+    return 'kakaotalk';
+  }
+  const isIosDevice =
+    /iPhone|iPad|iPod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIosDevice) {
+    return 'ios';
+  }
+  return 'other';
 }
 
 function applyAudioPlaybackRate(audio: HTMLAudioElement, isSlow: boolean): void {
@@ -376,6 +423,11 @@ export default function SeniorSafeSignPage() {
     () => readStoredFlag(STORAGE_KEY_SLOW_TTS),
     getServerFalse,
   );
+  const isStandalone = useSyncExternalStore(
+    subscribeStandalone,
+    getStandaloneSnapshot,
+    getServerFalse,
+  );
 
   const [phase, setPhase] = useState<SeniorPhase>('idle');
   const [photos, setPhotos] = useState<SeniorPhotoItem[]>([]);
@@ -401,14 +453,20 @@ export default function SeniorSafeSignPage() {
   const [ttsNotice, setTtsNotice] = useState<string | null>(null);
   const [copiedClauseId, setCopiedClauseId] = useState<string | null>(null);
 
-  // 실수 방지 확인창 & 가족 공유 2단계 붙여넣기 안내 모달
+  // 실수 방지 확인창 & 가족 공유 2단계 붙여넣기 안내 모달 & 홈 화면 추가 모달
   const [closeGuardTarget, setCloseGuardTarget] =
     useState<CloseGuardTarget>(null);
   const [isSharePasteModalOpen, setIsSharePasteModalOpen] = useState(false);
+  const [installGuideEnv, setInstallGuideEnv] = useState<InstallGuideEnv>(null);
+  const [isAppInstalled, setIsAppInstalled] = useState(false);
+  const [urlCopied, setUrlCopied] = useState(false);
 
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const retakeInputRef = useRef<HTMLInputElement | null>(null);
+
+  const deferredInstallPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
+  const urlCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const photosRef = useRef<SeniorPhotoItem[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -457,18 +515,42 @@ export default function SeniorSafeSignPage() {
     };
   }, [phase]);
 
+  // 안드로이드 크롬 beforeinstallprompt 및 설치 완료 이벤트 감지
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      deferredInstallPromptRef.current = event as BeforeInstallPromptEvent;
+    };
+    const handleAppInstalled = () => {
+      deferredInstallPromptRef.current = null;
+      setIsAppInstalled(true);
+      setInstallGuideEnv(null);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener(
+        'beforeinstallprompt',
+        handleBeforeInstallPrompt,
+      );
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
   // ESC 키로 모달 닫기
   useEffect(() => {
-    if (!closeGuardTarget && !isSharePasteModalOpen) return;
+    if (!closeGuardTarget && !isSharePasteModalOpen && !installGuideEnv) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setCloseGuardTarget(null);
         setIsSharePasteModalOpen(false);
+        setInstallGuideEnv(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [closeGuardTarget, isSharePasteModalOpen]);
+  }, [closeGuardTarget, isSharePasteModalOpen, installGuideEnv]);
 
   const stopPlayback = useCallback(() => {
     if (ttsAbortRef.current) {
@@ -528,6 +610,9 @@ export default function SeniorSafeSignPage() {
       }
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
+      }
+      if (urlCopyTimerRef.current) {
+        clearTimeout(urlCopyTimerRef.current);
       }
     };
   }, [clearCachedAudios, revokeAllPhotos]);
@@ -1252,6 +1337,43 @@ export default function SeniorSafeSignPage() {
     }
   };
 
+  const handleInstallShortcutClick = async () => {
+    const deferredPrompt = deferredInstallPromptRef.current;
+    if (deferredPrompt) {
+      try {
+        await deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice;
+        deferredInstallPromptRef.current = null;
+        if (choice.outcome === 'accepted') {
+          setIsAppInstalled(true);
+        }
+        return;
+      } catch {
+        deferredInstallPromptRef.current = null;
+      }
+    }
+
+    setUrlCopied(false);
+    setInstallGuideEnv(detectInstallGuideEnv());
+  };
+
+  const handleCopySeniorUrl = async () => {
+    const targetUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/senior`
+        : 'https://safesign-mvp.vercel.app/senior';
+    const copied = await copyTextWithFallback(targetUrl);
+    if (!copied) return;
+    setUrlCopied(true);
+    if (urlCopyTimerRef.current) {
+      clearTimeout(urlCopyTimerRef.current);
+    }
+    urlCopyTimerRef.current = setTimeout(() => {
+      setUrlCopied(false);
+      urlCopyTimerRef.current = null;
+    }, 2500);
+  };
+
   // [글씨 더 크게] 동적 타이포그래피 클래스
   const bodySizeClass = isExtraLarge
     ? 'text-[23px] leading-[1.68] sm:text-[25px]'
@@ -1502,6 +1624,21 @@ export default function SeniorSafeSignPage() {
                 <p>사진은 확인하는 동안만 쓰고 서버에 저장하지 않아요.</p>
               </div>
             </div>
+
+            {!isStandalone && !isAppInstalled ? (
+              <button
+                type="button"
+                onClick={() => void handleInstallShortcutClick()}
+                className={`flex min-h-[58px] w-full items-center justify-center gap-2.5 rounded-2xl bg-white px-5 py-3.5 font-bold tracking-tight text-[#1E3A5F] shadow-sm transition-colors hover:bg-[#E5E8EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${secondaryBtnTextClass}`}
+              >
+                <Smartphone
+                  className="h-5 w-5 shrink-0"
+                  strokeWidth={2.2}
+                  aria-hidden="true"
+                />
+                <span>바탕화면에 앱처럼 두기</span>
+              </button>
+            ) : null}
           </section>
         ) : phase === 'review' && activePhoto ? (
           /* 2. 미리보기·편집 화면 (review) */
@@ -2226,6 +2363,191 @@ export default function SeniorSafeSignPage() {
             >
               확인했어요
             </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 환경별 홈 화면 추가 안내 모달 (카카오톡 인앱 / iOS 사파리 / 그 외 브라우저) */}
+      {installGuideEnv ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-5"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setInstallGuideEnv(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="senior-install-guide-title"
+            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl sm:p-7"
+          >
+            {installGuideEnv === 'kakaotalk' ? (
+              <>
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle
+                    className="mt-1 h-6 w-6 shrink-0 text-[#B45309]"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                  <h2
+                    id="senior-install-guide-title"
+                    className={`min-w-0 font-bold tracking-tight text-[#191F28] ${sectionTitleClass}`}
+                  >
+                    카카오톡 안에서는 바로가기를 만들 수 없어요
+                  </h2>
+                </div>
+
+                <ol className="mt-5 space-y-3 rounded-2xl bg-[#F8FAFC] p-4 text-[#191F28]">
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] text-[15px] font-bold text-white">
+                      1
+                    </span>
+                    <span className="min-w-0 font-semibold">
+                      오른쪽 아래 [⋮] 또는 공유 버튼을 눌러 주세요.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] text-[15px] font-bold text-white">
+                      2
+                    </span>
+                    <span className="min-w-0 font-semibold">
+                      [다른 브라우저로 열기]를 누른 뒤 다시 시도해 주세요.
+                    </span>
+                  </li>
+                </ol>
+
+                <div className="mt-6 space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopySeniorUrl()}
+                    className={`flex min-h-[60px] w-full items-center justify-center gap-2 rounded-2xl bg-[#1E3A5F] px-5 py-3.5 font-bold text-white transition-colors hover:bg-[#162C49] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${secondaryBtnTextClass}`}
+                  >
+                    {urlCopied ? (
+                      <>
+                        <Check
+                          className="h-5 w-5 shrink-0"
+                          strokeWidth={2.2}
+                          aria-hidden="true"
+                        />
+                        <span>주소가 복사되었어요</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy
+                          className="h-5 w-5 shrink-0"
+                          strokeWidth={2.2}
+                          aria-hidden="true"
+                        />
+                        <span>주소 복사하기</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInstallGuideEnv(null)}
+                    className={`flex min-h-[56px] w-full items-center justify-center rounded-2xl bg-[#E5E8EB] px-5 py-3 font-bold text-[#191F28] transition-colors hover:bg-[#D5D9DE] ${secondaryBtnTextClass}`}
+                  >
+                    닫기
+                  </button>
+                </div>
+              </>
+            ) : installGuideEnv === 'ios' ? (
+              <>
+                <div className="flex items-center gap-2.5 text-[#1E3A5F]">
+                  <Smartphone
+                    className="h-6 w-6 shrink-0"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                  <h2
+                    id="senior-install-guide-title"
+                    className={`min-w-0 font-bold tracking-tight text-[#191F28] ${sectionTitleClass}`}
+                  >
+                    바탕화면에 앱처럼 두는 방법
+                  </h2>
+                </div>
+
+                <ol className="mt-5 space-y-3 rounded-2xl bg-[#F8FAFC] p-4 text-[#191F28]">
+                  <li className="flex items-start gap-3">
+                    <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-[#1E3A5F] shadow-2xs">
+                      <Share
+                        className="h-5 w-5"
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span className="min-w-0 font-semibold">
+                      1. 화면 아래 [공유] 버튼을 눌러 주세요.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-[#1E3A5F] shadow-2xs">
+                      <PlusSquare
+                        className="h-5 w-5"
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span className="min-w-0 font-semibold">
+                      2. 아래로 내려 [홈 화면에 추가]를 눌러 주세요.
+                    </span>
+                  </li>
+                </ol>
+
+                <button
+                  type="button"
+                  onClick={() => setInstallGuideEnv(null)}
+                  className={`mt-6 flex min-h-[60px] w-full items-center justify-center rounded-2xl bg-[#1E3A5F] px-5 py-3.5 font-bold text-white transition-colors hover:bg-[#162C49] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${primaryBtnTextClass}`}
+                >
+                  확인했어요
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-2.5 text-[#1E3A5F]">
+                  <Smartphone
+                    className="h-6 w-6 shrink-0"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                  <h2
+                    id="senior-install-guide-title"
+                    className={`min-w-0 font-bold tracking-tight text-[#191F28] ${sectionTitleClass}`}
+                  >
+                    바탕화면에 앱처럼 두는 방법
+                  </h2>
+                </div>
+
+                <ol className="mt-5 space-y-3 rounded-2xl bg-[#F8FAFC] p-4 text-[#191F28]">
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] text-[15px] font-bold text-white">
+                      1
+                    </span>
+                    <span className="min-w-0 font-semibold">
+                      브라우저 메뉴(☰ 또는 ⋮)를 눌러 주세요.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] text-[15px] font-bold text-white">
+                      2
+                    </span>
+                    <span className="min-w-0 font-semibold">
+                      [홈 화면에 추가] 또는 [현재 페이지 추가]를 눌러 주세요.
+                    </span>
+                  </li>
+                </ol>
+
+                <button
+                  type="button"
+                  onClick={() => setInstallGuideEnv(null)}
+                  className={`mt-6 flex min-h-[60px] w-full items-center justify-center rounded-2xl bg-[#1E3A5F] px-5 py-3.5 font-bold text-white transition-colors hover:bg-[#162C49] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${primaryBtnTextClass}`}
+                >
+                  확인했어요
+                </button>
+              </>
+            )}
           </div>
         </div>
       ) : null}

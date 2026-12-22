@@ -1,16 +1,23 @@
 import type { Metadata, Viewport } from 'next';
 
 export const viewport: Viewport = {
-  width: 'device-width',
-  initialScale: 1,
-  userScalable: true,
-  themeColor: '#F2F4F6',
+  themeColor: '#1E3A5F',
 };
 
 export const metadata: Metadata = {
-  title: '세이프사인 큰글씨 — 어르신 계약서 사진 확인',
+  title: '세이프사인 큰글씨 - 쉬운 계약서 확인',
   description:
-    '어려운 계약서를 사진만 찍어 쉬운 말로 확인하고 큰 소리로 들어보세요. 가족에게 바로 공유할 수 있습니다.',
+    '사진만 찍으면 어려운 계약서를 쉬운 말과 큰 소리로 알려드려요.',
+  manifest: '/senior-manifest.json',
+  appleWebApp: {
+    capable: true,
+    title: '큰글씨 계약서',
+    statusBarStyle: 'default',
+  },
+  icons: {
+    icon: '/icons/senior-icon-192.png',
+    apple: '/icons/senior-apple-touch-icon.png',
+  },
 };
 
 export default function SeniorLayout({
