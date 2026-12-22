@@ -1537,6 +1537,21 @@ export default function SeniorSafeSignPage() {
       </div>
 
       <main className="mx-auto w-full max-w-lg px-5 py-6 sm:py-8">
+        {isProcessingPhotos ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-5 flex items-center justify-center gap-3 rounded-2xl bg-[#1E3A5F] px-5 py-4 font-bold text-white shadow-sm"
+          >
+            <Loader2
+              className="h-6 w-6 shrink-0 animate-spin"
+              strokeWidth={2.2}
+              aria-hidden="true"
+            />
+            <span>사진을 불러오는 중이에요...</span>
+          </div>
+        ) : null}
+
         {phase === 'idle' ? (
           /* 1. 첫 화면 (idle): 지금 사진 찍기 / 저장된 사진 고르기 / 예시 체험 */
           <section aria-label="계약서 확인 시작" className="space-y-6">
@@ -1906,7 +1921,7 @@ export default function SeniorSafeSignPage() {
                     aria-hidden="true"
                   />
                 )}
-                <span>이대로 확인하기 (총 {photos.length}장)</span>
+                <span>이대로 스캔하기 (총 {photos.length}장)</span>
               </button>
             </div>
           </section>

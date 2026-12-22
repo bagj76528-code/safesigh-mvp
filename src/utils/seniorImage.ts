@@ -30,7 +30,6 @@ export const FALLBACK_JPEG_QUALITY = 0.65;
 export const MAX_TOTAL_PAYLOAD_BYTES = Math.floor(3.5 * 1024 * 1024); // 3.5MB
 
 const HEIC_EXT_REGEX = /\.(heic|heif)$/i;
-const IMAGE_EXT_REGEX = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
 
 type DecodedSource =
   | { kind: 'bitmap'; source: ImageBitmap; width: number; height: number; cleanup: () => void }
@@ -44,16 +43,17 @@ function generatePhotoId(): string {
 }
 
 function validateImageFile(file: File): void {
-  const isHeic =
-    file.type === 'image/heic' ||
-    file.type === 'image/heif' ||
-    HEIC_EXT_REGEX.test(file.name);
+  if (file.size === 0) {
+    throw new Error('빈 파일이에요. 사진을 다시 찍거나 골라 주세요.');
+  }
 
-  const isImage =
-    file.type.startsWith('image/') ||
-    (file.type === '' && (IMAGE_EXT_REGEX.test(file.name) || isHeic));
+  if (file.type === 'image/svg+xml') {
+    throw new Error('JPG/PNG로 고르거나 직접 찍어 주세요.');
+  }
 
-  if (!isImage || file.type === 'image/svg+xml') {
+  // Android 카메라·웹뷰에서 file.type이 빈 문자열로 넘어오는 경우가 있어,
+  // 명시적으로 비이미지 MIME(예: application/pdf, video/*)일 때만 사전 차단한다.
+  if (file.type && !file.type.startsWith('image/')) {
     throw new Error('JPG/PNG로 고르거나 직접 찍어 주세요.');
   }
 }
@@ -63,8 +63,19 @@ async function decodeWithHtmlImage(file: File): Promise<DecodedSource> {
 
   return new Promise((resolve, reject) => {
     const img = new Image();
+    let settled = false;
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('사진을 불러오는 시간이 초과됐어요. 다시 시도해 주세요.'));
+    }, 10_000);
 
     img.onload = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       const width = img.naturalWidth || img.width;
       const height = img.naturalHeight || img.height;
       if (width <= 0 || height <= 0) {
@@ -83,8 +94,19 @@ async function decodeWithHtmlImage(file: File): Promise<DecodedSource> {
     };
 
     img.onerror = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       URL.revokeObjectURL(objectUrl);
-      reject(new Error('JPG/PNG로 고르거나 직접 찍어 주세요.'));
+      reject(
+        new Error(
+          HEIC_EXT_REGEX.test(file.name) ||
+            file.type === 'image/heic' ||
+            file.type === 'image/heif'
+            ? 'HEIC 형식은 바로 열리지 않아요. JPG/PNG로 고르거나 직접 찍어 주세요.'
+            : 'JPG/PNG로 고르거나 직접 찍어 주세요.',
+        ),
+      );
     };
 
     img.src = objectUrl;
@@ -129,7 +151,35 @@ function canvasToJpegBlob(
   quality: number,
 ): Promise<Blob | null> {
   return new Promise((resolve) => {
-    canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
+    if (typeof canvas.toBlob !== 'function') {
+      resolve(null);
+      return;
+    }
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(null);
+    }, 3_000);
+
+    try {
+      canvas.toBlob(
+        (blob) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(blob);
+        },
+        'image/jpeg',
+        quality,
+      );
+    } catch {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(null);
+      }
+    }
   });
 }
 
@@ -259,6 +309,8 @@ function getSafeImageMimeType(file: File): 'image/jpeg' | 'image/png' | 'image/w
   if (/\.jpe?g$/i.test(file.name)) return 'image/jpeg';
   if (/\.png$/i.test(file.name)) return 'image/png';
   if (/\.webp$/i.test(file.name)) return 'image/webp';
+  // 안드로이드 카메라가 MIME과 확장자 없이 반환한 경우 기본 JPEG로 취급
+  if (lower === '' && !HEIC_EXT_REGEX.test(file.name)) return 'image/jpeg';
   return null;
 }
 
