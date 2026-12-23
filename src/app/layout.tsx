@@ -38,10 +38,28 @@ export const metadata: Metadata = {
   },
 };
 
+const SOFTWARE_APPLICATION_JSON_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'SafeSign (세이프사인)',
+  applicationCategory: 'UtilitiesApplication',
+  operatingSystem: 'Web, Android, iOS',
+  url: 'https://safesign-mvp.vercel.app',
+  inLanguage: ['ko', 'en'],
+  description:
+    '서명 전 근로·임대차·프리랜서 계약서와 일반약관의 주의·위험 쟁점을 쉬운 말로 풀어 설명하고 협의 문구 초안을 제안하는 AI 기반 계약서 읽기 보조 웹 도구입니다. 법률 자문이나 위법 판정을 대체하지 않습니다.',
+};
+
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="ko" className={`${inter.variable} h-full antialiased`}>
       <body className="min-h-full bg-white text-slate-900">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(SOFTWARE_APPLICATION_JSON_LD),
+          }}
+        />
         {children}
         <Analytics />
       </body>

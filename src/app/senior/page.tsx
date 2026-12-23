@@ -16,6 +16,7 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
   Circle,
   Copy,
   FileText,
@@ -90,6 +91,29 @@ const ANALYZING_STEPS = [
   '1단계: 찍으신 사진의 글씨를 읽고 있어요',
   '2단계: 불리하거나 위험한 조항을 찾고 있어요',
   '3단계: 쉬운 말로 알기 쉽게 정리하고 있어요',
+] as const;
+
+const SENIOR_STATIC_FAQS = [
+  {
+    question: '계약서가 여러 장이어도 한 번에 볼 수 있나요?',
+    answer:
+      '네, 한 번에 최대 5장까지 찍거나 앨범에서 골라 함께 확인할 수 있어요. 미리보기 화면에서 90° 돌리기나 흐린 장만 다시 찍기도 가능해요.',
+  },
+  {
+    question: '소리로 듣는 기능은 어떻게 쓰나요?',
+    answer:
+      '결과 화면 맨 위의 [큰 소리로 읽어주기]나 각 항목 아래 [이 부분만 듣기]를 누르면 한국어 음성으로 읽어드려요. 위쪽 [느리게 듣기]를 켜면 천천히 들으실 수 있어요.',
+  },
+  {
+    question: '찍은 계약서 사진은 어디에 저장되나요?',
+    answer:
+      '세이프사인 자체 서버에는 저장하지 않고, 확인하는 동안만 AI 분석(Google LLC)에 일시 전송돼요. 사진 속 이름·주민번호·계좌번호는 자동으로 가려지지 않으니 종이나 포스트잇으로 가리고 찍어 주세요.',
+  },
+  {
+    question: '여기서 괜찮다고 나오면 바로 사인해도 되나요?',
+    answer:
+      '이 화면은 어려운 계약서를 쉽게 이해하도록 돕는 AI 참고 도구이며 법률 상담이 아니에요. 중요한 계약은 [가족에게 결과 보내기]로 가족과 나누거나 전문가와 꼭 함께 확인하신 뒤 사인해 주세요.',
+  },
 ] as const;
 
 const CLAUSE_ORDINALS = [
@@ -1677,6 +1701,61 @@ export default function SeniorSafeSignPage() {
                 <span>바탕화면에 앱처럼 두기</span>
               </button>
             ) : null}
+
+            {/* 하단 정적 안내 및 자주 묻는 질문 (기존 촬영·TTS UI와 분리된 보조 안내) */}
+            <div className="space-y-4 rounded-3xl bg-white p-6 shadow-sm">
+              <div className="space-y-1.5">
+                <h2 className="text-[20px] font-bold tracking-tight text-[#191F28] sm:text-[22px]">
+                  세이프사인 큰글씨 이용 안내
+                </h2>
+                <p className="text-[16px] leading-relaxed text-[#4E5968] sm:text-[17px]">
+                  어려운 계약서 내용을 손주처럼 쉬운 말로 최대 3가지 핵심만
+                  추려 설명하고, 큰 소리로 읽어드리는 참고용 읽기 도우미예요.
+                </p>
+              </div>
+
+              <div className="divide-y divide-[#E5E8EB] border-t border-[#E5E8EB]">
+                {SENIOR_STATIC_FAQS.map((item) => (
+                  <details key={item.question} className="group py-3.5">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[17px] font-bold text-[#191F28] sm:text-[18px] [&::-webkit-details-marker]:hidden">
+                      <span>{item.question}</span>
+                      <ChevronDown
+                        className="h-5 w-5 shrink-0 text-[#4E5968] transition-transform group-open:rotate-180"
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
+                    </summary>
+                    <p className="mt-2.5 text-[16px] leading-relaxed text-[#4E5968] sm:text-[17px]">
+                      {item.answer}
+                    </p>
+                  </details>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[#E5E8EB] pt-4 text-[15px] font-semibold text-[#1E3A5F]">
+                <Link href="/ko/lease" className="hover:underline">
+                  원룸·전월세 안내
+                </Link>
+                <span aria-hidden="true" className="text-[#D5D9DE]">
+                  ·
+                </span>
+                <Link href="/ko/labor" className="hover:underline">
+                  근로·알바 안내
+                </Link>
+                <span aria-hidden="true" className="text-[#D5D9DE]">
+                  ·
+                </span>
+                <Link href="/ko/freelance" className="hover:underline">
+                  프리랜서 안내
+                </Link>
+                <span aria-hidden="true" className="text-[#D5D9DE]">
+                  ·
+                </span>
+                <Link href="/ko/terms" className="hover:underline">
+                  일반약관 안내
+                </Link>
+              </div>
+            </div>
           </section>
         ) : phase === 'review' && activePhoto ? (
           /* 2. 미리보기·편집 화면 (review) */
