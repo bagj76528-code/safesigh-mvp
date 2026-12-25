@@ -1,9 +1,8 @@
 import type { MetadataRoute } from 'next';
-
-const SITE_URL = 'https://safesign-mvp.vercel.app';
+import { SITE_URL } from '@/config/brand';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const lastModified = new Date('2026-12-23');
+  const lastModified = new Date('2026-12-26');
 
   return [
     {
@@ -17,6 +16,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: 'weekly',
       priority: 0.9,
+    },
+    {
+      url: `${SITE_URL}/privacy`,
+      lastModified,
+      changeFrequency: 'monthly',
+      priority: 0.7,
     },
     {
       url: `${SITE_URL}/ko/labor`,

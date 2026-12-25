@@ -1,9 +1,15 @@
 'use client';
 
 import { useRef, type KeyboardEvent } from 'react';
-import { Briefcase, FileText, Home, Laptop, type LucideIcon } from 'lucide-react';
-import type { ContractCategory, UiLang } from '@/types/contract';
-import { I18N } from '@/lib/i18n';
+import {
+  Briefcase,
+  FileText,
+  Home,
+  Laptop,
+  type LucideIcon,
+} from 'lucide-react';
+import type { ContractCategory } from '@/types/contract';
+import { COPY } from '@/lib/i18n';
 
 interface CategoryItem {
   value: ContractCategory;
@@ -18,12 +24,11 @@ const CATEGORY_ITEMS: readonly CategoryItem[] = [
 ];
 
 export function getCategoryTabId(category: ContractCategory): string {
-  return `safesign-category-tab-${category.toLowerCase()}`;
+  return `playn-category-tab-${category.toLowerCase()}`;
 }
 
 export interface CategoryTabsProps {
   selected: ContractCategory;
-  uiLang: UiLang;
   onChange: (category: ContractCategory) => void;
   panelId: string;
   disabled?: boolean;
@@ -31,13 +36,12 @@ export interface CategoryTabsProps {
 
 export function CategoryTabs({
   selected,
-  uiLang,
   onChange,
   panelId,
   disabled = false,
 }: CategoryTabsProps) {
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const copy = I18N[uiLang].inputCard;
+  const copy = COPY.inputCard;
 
   const handleKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,

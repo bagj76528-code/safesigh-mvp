@@ -1,8 +1,8 @@
 {
   "id": "/senior",
-  "name": "세이프사인 큰글씨",
-  "short_name": "큰글씨 계약서",
-  "description": "사진만 찍으면 어려운 계약서를 쉬운 말과 큰 소리로 알려드려요.",
+  "name": "Playn (플레인) 큰글씨·음성 모드",
+  "short_name": "플레인 큰글씨",
+  "description": "서명 전에 한 번만, 어려운 계약서를 큰 글씨와 쉬운 말, 한국어 음성으로 확인해 보세요.",
   "start_url": "/senior",
   "scope": "/",
   "display": "standalone",

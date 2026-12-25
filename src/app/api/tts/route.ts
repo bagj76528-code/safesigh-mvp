@@ -177,7 +177,7 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.warn('[SafeSign TTS] Edge TTS 생성 실패:', error);
+    console.warn('[Playn TTS] Edge TTS 생성 실패:', error);
     return NextResponse.json(
       { error: '음성을 준비하는 중 문제가 발생했습니다.' },
       { status: 502 },

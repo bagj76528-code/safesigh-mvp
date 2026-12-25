@@ -1,67 +1,264 @@
 'use client';
 
 import { track } from '@vercel/analytics';
-import type { JurisdictionOption, UiLang } from '@/types/contract';
-import type { PricingPlanId } from '@/components/safesign/pricingPlans';
 
-export type AnalyticsInputType = 'sample' | 'text' | 'image' | 'pdf';
-export type AnalyticsPlanKey = 'single' | 'pack3' | 'pro';
-export type AnalyticsFeedbackLocation = 'result_banner' | 'footer';
-export type AnalyticsLimitScope = 'minute' | 'daily';
+/**
+ * Playn 원문 미저장 5단계 이탈 계측 모듈.
+ *
+ * 절대 금지:
+ * - 계약서 본문, 파일명, 원문 발췌(quote), 사용자 개인정보는 어떠한 로그·DB·콘솔에도
+ *   저장하거나 전송하지 않는다.
+ * - 아래 허용된 6개 메타데이터 키(event, session_id, mode, source, timestamp, duration_ms)만
+ *   런타임 화이트리스트 정화를 거쳐 기록한다.
+ *
+ * Supabase 테이블 스키마 참고 (RLS insert-only):
+ * ------------------------------------------------------------
+ * create table if not exists public.funnel_events (
+ *   id bigint generated always as identity primary key,
+ *   event text not null check (event in (
+ *     'funnel_visit',
+ *     'funnel_sample_select',
+ *     'funnel_input_ready',
+ *     'funnel_analyze_complete',
+ *     'funnel_script_copy'
+ *   )),
+ *   session_id text not null,
+ *   mode text not null check (mode in ('standard', 'senior')),
+ *   source text not null check (source in ('mock', 'upload')),
+ *   duration_ms integer,
+ *   created_at timestamptz not null default now()
+ * );
+ * alter table public.funnel_events enable row level security;
+ * create policy "anon_insert_only_funnel_events"
+ *   on public.funnel_events for insert to anon with check (true);
+ * ------------------------------------------------------------
+ */
 
-export interface SafeSignAnalyticsEvents {
-  analyze_started: {
-    uiLang: UiLang;
-    jurisdiction: JurisdictionOption;
-    inputType: AnalyticsInputType;
-  };
-  analyze_completed: {
-    uiLang: UiLang;
-    detectedFramework: string;
-    dangerCount: number;
-    warningCount: number;
-  };
-  analyze_rate_limited: {
-    uiLang: UiLang;
-    limitScope: AnalyticsLimitScope;
-  };
-  pricing_modal_opened: {
-    plan: AnalyticsPlanKey;
-    uiLang: UiLang;
-  };
-  pricing_waitlist_submitted: {
-    plan: AnalyticsPlanKey;
-    uiLang: UiLang;
-  };
-  feedback_form_clicked: {
-    location: AnalyticsFeedbackLocation;
-    uiLang: UiLang;
-  };
+export const FUNNEL_EVENTS = [
+  'funnel_visit',
+  'funnel_sample_select',
+  'funnel_input_ready',
+  'funnel_analyze_complete',
+  'funnel_script_copy',
+] as const;
+
+export type FunnelEventName = (typeof FUNNEL_EVENTS)[number];
+export type FunnelMode = 'standard' | 'senior';
+export type FunnelSource = 'mock' | 'upload';
+
+export interface FunnelEventRecord {
+  event: FunnelEventName;
+  session_id: string;
+  mode: FunnelMode;
+  source: FunnelSource;
+  timestamp: string;
+  duration_ms?: number;
 }
 
-export function toAnalyticsPlanKey(planId: PricingPlanId): AnalyticsPlanKey {
-  if (planId === 'single_2900') return 'single';
-  if (planId === 'pro_sub_9900') return 'pro';
-  return 'pack3';
+export interface TrackFunnelInput {
+  mode: FunnelMode;
+  source: FunnelSource;
+  /** funnel_analyze_complete 에서만 사용하는 소요 시간(ms) */
+  duration_ms?: number;
+}
+
+export interface FunnelAnalyticsAdapter {
+  readonly name: 'supabase' | 'local';
+  send: (record: FunnelEventRecord) => void;
+}
+
+const SESSION_ID_STORAGE_KEY = 'playn_anon_session_id';
+const LOCAL_BUFFER_STORAGE_KEY = 'playn_funnel_buffer_v1';
+const MAX_LOCAL_BUFFER_SIZE = 50;
+
+function generateAnonymousSessionId(): string {
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.randomUUID === 'function'
+  ) {
+    return crypto.randomUUID();
+  }
+  return `anon-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function getAnonymousSessionId(): string {
+  if (typeof window === 'undefined') return 'ssr-anon';
+  try {
+    const existing = window.sessionStorage.getItem(SESSION_ID_STORAGE_KEY);
+    if (existing && existing.length >= 8) {
+      return existing;
+    }
+    const created = generateAnonymousSessionId();
+    window.sessionStorage.setItem(SESSION_ID_STORAGE_KEY, created);
+    return created;
+  } catch {
+    return generateAnonymousSessionId();
+  }
 }
 
 /**
- * SafeSign 전환율·사용성 이벤트 계측 래퍼.
- * - 개인정보 보호 원칙: 계약서 원문, 파일명, 이메일, IP 등 PII는 절대 전달하지 않는다.
- * - 광고 차단기나 런타임 환경 이슈로 에러가 발생해도 앱 본 기능을 절대 중단시키지 않는다.
- * - 추후 GA4(window.gtag) 추가 시 이 함수 내부에 한 번만 연동하면 된다.
+ * 런타임 화이트리스트 정화: 허용된 6개 메타 키 외의 어떠한 값도 통과시키지 않는다.
  */
-export function trackEvent<K extends keyof SafeSignAnalyticsEvents>(
-  name: K,
-  props?: SafeSignAnalyticsEvents[K],
+function sanitizeFunnelRecord(
+  event: FunnelEventName,
+  input: TrackFunnelInput,
+): FunnelEventRecord {
+  const mode: FunnelMode = input.mode === 'senior' ? 'senior' : 'standard';
+  const source: FunnelSource = input.source === 'upload' ? 'upload' : 'mock';
+  const timestamp = new Date().toISOString();
+  const session_id = getAnonymousSessionId();
+
+  const record: FunnelEventRecord = {
+    event,
+    session_id,
+    mode,
+    source,
+    timestamp,
+  };
+
+  if (
+    event === 'funnel_analyze_complete' &&
+    typeof input.duration_ms === 'number' &&
+    Number.isFinite(input.duration_ms) &&
+    input.duration_ms >= 0
+  ) {
+    record.duration_ms = Math.round(input.duration_ms);
+  }
+
+  return record;
+}
+
+function createSupabaseAdapter(
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+): FunnelAnalyticsAdapter {
+  const endpoint = `${supabaseUrl.replace(/\/+$/, '')}/rest/v1/funnel_events`;
+
+  return {
+    name: 'supabase',
+    send(record: FunnelEventRecord) {
+      const payload = {
+        event: record.event,
+        session_id: record.session_id,
+        mode: record.mode,
+        source: record.source,
+        created_at: record.timestamp,
+        ...(record.duration_ms !== undefined
+          ? { duration_ms: record.duration_ms }
+          : {}),
+      };
+
+      try {
+        void fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: supabaseAnonKey,
+            Authorization: `Bearer ${supabaseAnonKey}`,
+            Prefer: 'return=minimal',
+          },
+          body: JSON.stringify(payload),
+          keepalive: true,
+        }).catch(() => {
+          // 계측 네트워크 실패는 핵심 UX에 영향을 주지 않도록 조용히 무시
+        });
+      } catch {
+        // ignore
+      }
+    },
+  };
+}
+
+function createLocalConsoleAdapter(): FunnelAnalyticsAdapter {
+  return {
+    name: 'local',
+    send(record: FunnelEventRecord) {
+      try {
+        const raw = window.sessionStorage.getItem(LOCAL_BUFFER_STORAGE_KEY);
+        const existing: FunnelEventRecord[] = raw ? JSON.parse(raw) : [];
+        const next = [...existing.slice(-(MAX_LOCAL_BUFFER_SIZE - 1)), record];
+        window.sessionStorage.setItem(
+          LOCAL_BUFFER_STORAGE_KEY,
+          JSON.stringify(next),
+        );
+      } catch {
+        // private browsing 등 무시
+      }
+
+      if (process.env.NODE_ENV !== 'production') {
+        console.info('[Playn Funnel]', record);
+      }
+    },
+  };
+}
+
+let cachedAdapter: FunnelAnalyticsAdapter | null = null;
+
+function resolveFunnelAdapter(): FunnelAnalyticsAdapter {
+  if (cachedAdapter) return cachedAdapter;
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+
+  if (supabaseUrl && supabaseAnonKey) {
+    cachedAdapter = createSupabaseAdapter(supabaseUrl, supabaseAnonKey);
+  } else {
+    cachedAdapter = createLocalConsoleAdapter();
+  }
+
+  return cachedAdapter;
+}
+
+/**
+ * 5단계 퍼널 이벤트 기록 진입점.
+ * 원문·파일명·quote·PII 전달을 타입과 런타임 이중으로 차단한다.
+ */
+export function trackFunnelEvent(
+  event: FunnelEventName,
+  input: TrackFunnelInput,
 ): void {
   if (typeof window === 'undefined') return;
 
-  try {
-    track(name, props);
+  const record = sanitizeFunnelRecord(event, input);
 
-    // TODO: GA4 도입 시 window.gtag('event', name, props) 호출을 여기에 추가
+  // 1. 주 저장소 어댑터 (Supabase RLS insert-only 또는 로컬/콘솔 어댑터)
+  try {
+    resolveFunnelAdapter().send(record);
   } catch {
-    // 광고 차단기 등으로 인한 계측 오류는 무시해 핵심 UX를 보호
+    // ignore
+  }
+
+  // 2. Vercel Analytics 보조 집계 (메타 키만 전달)
+  try {
+    track(record.event, {
+      mode: record.mode,
+      source: record.source,
+      ...(record.duration_ms !== undefined
+        ? { duration_ms: record.duration_ms }
+        : {}),
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export type AnalyticsFeedbackLocation = 'result_banner' | 'footer';
+export type AnalyticsLimitScope = 'minute' | 'daily';
+
+export function trackFeedbackClick(location: AnalyticsFeedbackLocation): void {
+  if (typeof window === 'undefined') return;
+  try {
+    track('feedback_form_clicked', { location });
+  } catch {
+    // ignore
+  }
+}
+
+export function trackRateLimited(limitScope: AnalyticsLimitScope): void {
+  if (typeof window === 'undefined') return;
+  try {
+    track('analyze_rate_limited', { limitScope });
+  } catch {
+    // ignore
   }
 }

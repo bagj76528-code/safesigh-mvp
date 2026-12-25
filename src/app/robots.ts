@@ -1,13 +1,12 @@
 import type { MetadataRoute } from 'next';
-
-const SITE_URL = 'https://safesign-mvp.vercel.app';
+import { SITE_URL } from '@/config/brand';
 
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
         userAgent: '*',
-        allow: ['/', '/senior', '/ko/'],
+        allow: ['/', '/senior', '/privacy', '/ko/'],
         disallow: ['/api/'],
       },
     ],

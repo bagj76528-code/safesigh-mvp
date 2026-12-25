@@ -1,8 +1,7 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import { ImageResponse } from 'next/og';
+import { BRAND } from '@/config/brand';
 
-export const alt = 'SafeSign — 서명 전 계약서 독소조항 검토';
+export const alt = `${BRAND.displayName} — ${BRAND.tagline}`;
 export const size = {
   width: 1200,
   height: 630,
@@ -10,13 +9,13 @@ export const size = {
 export const contentType = 'image/png';
 
 const COPY = {
-  badge: '서명 전 계약서 독소조항 검토',
-  titleLine1: '사인하기 전에, 3초만.',
-  titleLine2: '계약서 독소조항 진단',
-  subtitle: '알바 · 원룸 · 프리랜서 계약서 위험 분석과 정중한 수정 요청 멘트까지',
-  pillHigh: '위험 조항 감지',
-  pillMedium: '주의 조항 확인',
-  pillLow: '로컬 마스킹 보호',
+  badge: '계약서 읽기 보조 · 모의 체험',
+  titleLine1: '서명 전에 한 번만,',
+  titleLine2: '어려운 계약서를 쉬운 말로',
+  subtitle: '알바 · 자취 · 프리랜서 첫 계약서 핵심 쟁점과 확인 질문 초안까지',
+  pillHigh: '법령상 확인 필요',
+  pillMedium: '추가 확인 권장',
+  pillLow: '전송 전 가림 확인',
 };
 
 async function loadKoreanFont(text: string): Promise<ArrayBuffer | null> {
@@ -40,22 +39,10 @@ async function loadKoreanFont(text: string): Promise<ArrayBuffer | null> {
   }
 }
 
-async function loadLogoMarkDataUri(): Promise<string | null> {
-  try {
-    const filePath = path.join(process.cwd(), 'public', 'brand', 'logo-mark.png');
-    const buffer = await readFile(filePath);
-    return `data:image/png;base64,${buffer.toString('base64')}`;
-  } catch {
-    return null;
-  }
-}
-
 export default async function Image() {
-  const usedText = Object.values(COPY).join('') + 'SafeSign';
-  const [fontData, logoDataUri] = await Promise.all([
-    loadKoreanFont(usedText),
-    loadLogoMarkDataUri(),
-  ]);
+  const usedText =
+    Object.values(COPY).join('') + BRAND.brandName + BRAND.brandNameKo + 'P';
+  const fontData = await loadKoreanFont(usedText);
 
   return new ImageResponse(
     (
@@ -70,7 +57,7 @@ export default async function Image() {
           backgroundColor: '#F5F3EE',
           color: '#141413',
           fontFamily: fontData ? '"Noto Sans KR", sans-serif' : 'sans-serif',
-          border: '16px solid #141413',
+          border: '16px solid #1E3A5F',
         }}
       >
         <div
@@ -88,10 +75,10 @@ export default async function Image() {
               padding: '8px 16px',
               borderRadius: '6px',
               backgroundColor: '#FFFFFF',
-              border: '1.5px solid #141413',
-              color: '#1B365D',
+              border: '1.5px solid #1E3A5F',
+              color: '#1E3A5F',
               fontSize: '18px',
-              letterSpacing: '0.08em',
+              letterSpacing: '0.04em',
               marginBottom: '28px',
             }}
           >
@@ -102,21 +89,21 @@ export default async function Image() {
             style={{
               display: 'flex',
               flexDirection: 'column',
-              fontSize: '64px',
-              lineHeight: 1.18,
+              fontSize: '58px',
+              lineHeight: 1.2,
               letterSpacing: '-0.02em',
               marginBottom: '22px',
             }}
           >
             <span>{COPY.titleLine1}</span>
-            <span style={{ color: '#1B365D' }}>{COPY.titleLine2}</span>
+            <span style={{ color: '#1E3A5F' }}>{COPY.titleLine2}</span>
           </div>
 
           <div
             style={{
               display: 'flex',
-              fontSize: '24px',
-              color: '#52525B',
+              fontSize: '23px',
+              color: '#475569',
               marginBottom: '40px',
             }}
           >
@@ -128,12 +115,11 @@ export default async function Image() {
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
                 padding: '10px 16px',
                 borderRadius: '6px',
                 backgroundColor: '#FEF2F2',
                 border: '1.5px solid #DC2626',
-                fontSize: '18px',
+                fontSize: '17px',
                 color: '#DC2626',
               }}
             >
@@ -144,12 +130,11 @@ export default async function Image() {
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
                 padding: '10px 16px',
                 borderRadius: '6px',
                 backgroundColor: '#FFFBEB',
                 border: '1.5px solid #D97706',
-                fontSize: '18px',
+                fontSize: '17px',
                 color: '#B45309',
               }}
             >
@@ -160,13 +145,12 @@ export default async function Image() {
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
                 padding: '10px 16px',
                 borderRadius: '6px',
                 backgroundColor: '#FFFFFF',
-                border: '1.5px solid #141413',
-                fontSize: '18px',
-                color: '#141413',
+                border: '1.5px solid #1E3A5F',
+                fontSize: '17px',
+                color: '#1E3A5F',
               }}
             >
               <span>{COPY.pillLow}</span>
@@ -182,33 +166,49 @@ export default async function Image() {
             justifyContent: 'center',
             width: '280px',
             height: '320px',
-            borderRadius: '12px',
+            borderRadius: '16px',
             backgroundColor: '#FFFFFF',
-            border: '2px solid #141413',
+            border: '2px solid #1E3A5F',
             padding: '28px',
           }}
         >
-          {logoDataUri ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={logoDataUri}
-              alt="SafeSign"
-              width={180}
-              height={180}
-              style={{ objectFit: 'contain' }}
-            />
-          ) : null}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '124px',
+              height: '124px',
+              borderRadius: '24px',
+              backgroundColor: '#1E3A5F',
+              color: '#FFFFFF',
+              fontSize: '68px',
+            }}
+          >
+            P
+          </div>
 
           <div
             style={{
               display: 'flex',
-              fontSize: '34px',
-              color: '#141413',
-              marginTop: '14px',
+              fontSize: '36px',
+              color: '#0F172A',
+              marginTop: '18px',
               letterSpacing: '-0.02em',
             }}
           >
-            SafeSign
+            {BRAND.brandName}
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              fontSize: '20px',
+              color: '#64748B',
+              marginTop: '4px',
+            }}
+          >
+            {BRAND.brandNameKo}
           </div>
         </div>
       </div>

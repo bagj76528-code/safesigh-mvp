@@ -1,62 +1,36 @@
-# 🛡️ SafeSign (Beta)
+# Playn (플레인)
 
-**Spot risky clauses in KR, US, and UK contracts in seconds — and know how to push back.**
+**서명 전에 한 번만, 어려운 계약서를 쉬운 말로**
 
-SafeSign is a free, no-login beta web app that flags potentially risky or ambiguous clauses in everyday contracts (leases, employment, freelance agreements, and terms of service), explains them in plain English/Korean, and drafts ready-to-send clarification replies.
+Playn(플레인)은 16–24세의 첫 계약서(알바·자취·프리랜서·일반약관)에서 법령상 확인이 필요한 항목을 쉬운 한국어로 풀어 설명하고, 정중한 확인 질문 초안("확인 차 여쭙니다")을 제공하는 무료 정보 제공 및 모의 체험 웹 도구입니다.
 
-🔗 **Live Beta:** [https://safesigh-mvp.vercel.app/](https://safesigh-mvp.vercel.app/)
-
----
-
-## ⚡ Try Instantly (No Contract Needed)
-
-Don't have a contract handy? Test SafeSign immediately with pre-loaded sample drafts:
-
-- 🏠 **Housing / Lease:** [Try Lease Sample](https://safesigh-mvp.vercel.app/?sample=lease)
-- 💼 **Employment / Part-time:** [Try Labor Sample](https://safesigh-mvp.vercel.app/?sample=labor)
-- 💻 **Freelance / Service:** [Try Freelance Sample](https://safesigh-mvp.vercel.app/?sample=freelance)
-- 📄 **General Terms:** [Try Terms Sample](https://safesigh-mvp.vercel.app/?sample=terms)
-
-<!-- 나중에 15초 시연 GIF를 찍어 public/demo.gif에 넣은 뒤 아래 주석을 해제하세요 -->
-<!-- ![SafeSign Demo](./public/demo.gif) -->
+- 적용 범위: 한국어 전용 · 대한민국 법령 참고 기준
+- 현재 단계: 결제·유료 리포트 판매 없이 무료 정보 제공 및 모의 계약서 체험 전용
 
 ---
 
-## ✨ Key Features
+## 주요 경로
 
-- **KR / US / UK Frameworks:** Supports both English and Korean interfaces, highlighting common red flags across Korean, US, and UK contract norms.
-- **Plain-Language Breakdown:** Translates dense legalese into clear, actionable risk explanations instead of literal word-for-word translation.
-- **Ready-to-Send Replies:** Generates both **Polite** and **Firm** message templates so you can ask a landlord, client, or employer to clarify or revise a clause without escalating tensions.
-- **Isolated Sample Sandbox:** Built-in sample modal kept separate from your real contract input for quick, frictionless testing.
-
----
-
-## 🛠️ Tech Stack
-
-- **Framework:** Next.js (App Router)
-- **AI Engine:** Google Gemini API
-- **Deployment:** Vercel
+- `/` : 메인 계약서 확인 및 4종 모의 계약서 체험 (`?sample=labor`, `?sample=lease`, `?sample=freelance`, `?sample=terms`)
+- `/senior` : 큰글씨·음성 모드 (Easy-Read) — 큰 글씨, 한국어 음성 읽어주기(TTS), 가족 공유
+- `/privacy` : 개인정보 처리방침 및 개인정보 보호법 제28조의8 제2항 국외이전 고지
+- `/ko/labor`, `/ko/lease`, `/ko/freelance`, `/ko/terms` : 계약 유형별 서명 전 확인 가이드
 
 ---
 
-## 🔒 Privacy & Disclaimer
+## 환경 변수
 
-- **No Login / No Storage:** SafeSign does not require an account and does not store your uploaded contracts in a database.
-- **Redact Personal Info:** For your safety, please remove sensitive details (name, phone number, ID/passport, bank account) or test with a blank draft.
-- **Not Legal Advice:** SafeSign is an AI-powered reading and checklist aid built for informational purposes only. It is **not** a law firm and does not provide legal advice. Always consult a qualified attorney for binding legal decisions.
-
----
-
-## 🇰🇷 한국어 요약
-
-**SafeSign**은 전월세, 근로·알바, 프리랜서 용역, 일반약관 등 일상 속 계약서의 **독소조항 및 애매한 문구를 쉽고 빠르게 찾아주는 무료 베타 웹 앱**입니다.
-
-- **한국(KR)·미국(US)·영국(UK)** 계약서 및 한/영 모드 지원
-- 단순 번역을 넘어 **위험 조항 풀이 + 정중한/단호한 협의 멘트** 자동 생성
-- 로그인 없이 바로 체험 가능 (개인정보는 가리고 테스트해 주세요 · 법률 자문 아님)
+- `GEMINI_API_KEY`: Google Gemini API 키
+- `GEMINI_MODEL`: 사용할 안정 모델명 고정 (기본값: `gemini-3.1-flash-lite`, 폴백: `gemini-3.5-flash-lite`, `gemini-3.5-flash`)
+- `GEMINI_API_TIER`: 유료 과금 프로젝트 확인 시 `paid` 설정
+- `NEXT_PUBLIC_ALLOW_REAL_CONTRACT_UPLOAD`: 기본값 `false` (모의 계약서 체험 전용). 유료 API 보안 등급 확인 후 실제 개인 계약서 업로드를 열 때 `true` 설정
+- `NEXT_PUBLIC_SITE_URL`: 정식 도메인 확정 후 설정
 
 ---
 
-## 💬 Feedback
+## 개인정보 보호 및 비법률 자문 고지
 
-SafeSign is an early-stage beta built in public. Blunt feedback, bug reports, and clause suggestions are always welcome via GitHub Issues!
+- 자체 데이터베이스나 스토리지에 계약서를 저장하지 않습니다.
+- 실제 계약서 입력이 활성화된 환경에서는 `[필수] 개인정보 수집·이용 동의`와 `[필수] 개인정보 국외이전 동의`(법정 5개 항목 표)를 분리해 받으며, 텍스트 전송 전 가림 미리보기·직접 편집 및 제3자 일괄 가림 도우미를 제공합니다.
+- 사진·PDF는 자동 가림이 적용되지 않을 수 있으니 이름·주소·연락처를 먼저 가린 뒤 올려주세요.
+- 본 서비스는 참고용 정보이며 법률 자문이 아닙니다. 중요한 계약은 반드시 변호사·공인노무사 등 전문가의 확인을 받으시기 바랍니다.

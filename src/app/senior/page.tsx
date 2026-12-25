@@ -13,12 +13,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
+  BookOpen,
   Camera,
   Check,
   CheckCircle2,
   ChevronDown,
   Circle,
   Copy,
+  ExternalLink,
   FileText,
   Gauge,
   Images,
@@ -36,9 +38,16 @@ import {
   Type,
   Volume2,
 } from 'lucide-react';
-import { SafeSignLogo } from '@/components/SafeSignLogo';
+import { ALLOW_REAL_CONTRACT_UPLOAD, BRAND } from '@/config/brand';
+import { resolveVerifiedLaws } from '@/data/lawWhitelist';
+import {
+  buildMockAnalysisResult,
+  findMockContractById,
+} from '@/data/mockContracts';
+import { BrandLogo } from '@/components/BrandLogo';
+import { ConsentSection } from '@/components/playn/ConsentSection';
+import { trackFunnelEvent, type FunnelSource } from '@/lib/analytics';
 import { copyTextWithFallback } from '@/lib/clipboard';
-import { redactPii } from '@/lib/redactPii';
 import {
   MAX_SENIOR_PHOTOS,
   prepareSeniorPhotosForUpload,
@@ -48,19 +57,13 @@ import {
   type SeniorPhotoItem,
 } from '@/utils/seniorImage';
 import type {
-  AnalyzedClause,
   AnalyzeRequest,
+  ClauseBadge,
+  ClauseCheckCard,
   ContractAnalysisResult,
   OverallStatus,
-  RiskLevel,
   UnreadableReason,
 } from '@/types/contract';
-
-const SENIOR_SAMPLE_CONTRACT = `부동산(원룸) 임대차 계약서
-
-제1조 (보증금 반환) 임대인은 임차인의 퇴실 후 새로운 세입자가 구해진 시점에 보증금을 반환한다.
-제2조 (수리 및 원상복구) 퇴실 시 도배, 장판, 벽지 변색 등 모든 생활 흔적에 대한 수리비는 임차인이 전액 부담하며 보증금에서 공제한다.
-제3조 (중도 해지) 임차인이 계약 기간 중 이사할 경우, 남은 기간의 월세 전액과 중개수수료를 위약금으로 지급한다.`;
 
 type SeniorPhase = 'idle' | 'review' | 'analyzing' | 'result';
 type AudioStatus = 'idle' | 'loading' | 'playing';
@@ -78,9 +81,9 @@ interface NoticeBanner {
   body: string;
 }
 
-const STORAGE_KEY_EXTRA_LARGE = 'safesign_senior_extra_large';
-const STORAGE_KEY_SLOW_TTS = 'safesign_senior_slow_tts';
-const SENIOR_PREFS_EVENT = 'safesign-senior-prefs-change';
+const STORAGE_KEY_EXTRA_LARGE = 'playn_senior_extra_large';
+const STORAGE_KEY_SLOW_TTS = 'playn_senior_slow_tts';
+const SENIOR_PREFS_EVENT = 'playn-senior-prefs-change';
 
 const ANALYZE_TIMEOUT_MS = 50_000;
 const CLIENT_TTS_TIMEOUT_MS = 14_000;
@@ -88,8 +91,8 @@ const SLOW_PLAYBACK_RATE = 0.82;
 const NORMAL_PLAYBACK_RATE = 1.0;
 
 const ANALYZING_STEPS = [
-  '1단계: 찍으신 사진의 글씨를 읽고 있어요',
-  '2단계: 불리하거나 위험한 조항을 찾고 있어요',
+  '1단계: 계약서 글씨를 차근차근 읽고 있어요',
+  '2단계: 법령상 확인이 필요한 항목을 찾고 있어요',
   '3단계: 쉬운 말로 알기 쉽게 정리하고 있어요',
 ] as const;
 
@@ -97,7 +100,7 @@ const SENIOR_STATIC_FAQS = [
   {
     question: '계약서가 여러 장이어도 한 번에 볼 수 있나요?',
     answer:
-      '네, 한 번에 최대 5장까지 찍거나 앨범에서 골라 함께 확인할 수 있어요. 미리보기 화면에서 90° 돌리기나 흐린 장만 다시 찍기도 가능해요.',
+      '네, 실제 사진 업로드가 열린 환경에서는 한 번에 최대 5장까지 찍거나 앨범에서 골라 함께 확인할 수 있어요. 미리보기 화면에서 90° 돌리기나 흐린 장만 다시 찍기도 가능해요.',
   },
   {
     question: '소리로 듣는 기능은 어떻게 쓰나요?',
@@ -106,13 +109,12 @@ const SENIOR_STATIC_FAQS = [
   },
   {
     question: '찍은 계약서 사진은 어디에 저장되나요?',
-    answer:
-      '세이프사인 자체 서버에는 저장하지 않고, 확인하는 동안만 AI 분석(Google LLC)에 일시 전송돼요. 사진 속 이름·주민번호·계좌번호는 자동으로 가려지지 않으니 종이나 포스트잇으로 가리고 찍어 주세요.',
+    answer: `${BRAND.displayName} 자체 서버에는 저장하지 않고, 확인하는 동안만 AI 분석(Google LLC)에 일시 전송돼요. ${BRAND.photoPdfMaskingNotice}.`,
   },
   {
     question: '여기서 괜찮다고 나오면 바로 사인해도 되나요?',
     answer:
-      '이 화면은 어려운 계약서를 쉽게 이해하도록 돕는 AI 참고 도구이며 법률 상담이 아니에요. 중요한 계약은 [가족에게 결과 보내기]로 가족과 나누거나 전문가와 꼭 함께 확인하신 뒤 사인해 주세요.',
+      '이 화면은 어려운 계약서를 쉽게 이해하도록 돕는 참고용 정보이며 법률 자문이 아니에요. 중요한 계약은 [가족에게 결과 보내기]로 가족과 나누거나 전문가와 꼭 함께 확인하신 뒤 사인해 주세요.',
   },
 ] as const;
 
@@ -152,30 +154,23 @@ const TRAFFIC_LIGHT_MAP: Record<OverallStatus, TrafficLightConfig> = {
     boxClass: 'bg-[#ECFDF3]',
     iconClass: 'text-[#067647]',
     titleClass: 'text-[#067647]',
-    headline: '크게 위험한 내용은 보이지 않아요',
-    speechLead: '크게 위험한 내용은 보이지 않아요.',
+    headline: '눈에 띄는 주요 확인 항목이 보이지 않아요',
+    speechLead: '눈에 띄는 주요 확인 항목이 보이지 않아요.',
     isSafe: true,
   },
 };
 
-const RISK_STYLE_MAP: Record<
-  RiskLevel,
-  { label: string; numberClass: string; tagClass: string }
+const BADGE_STYLE_MAP: Record<
+  ClauseBadge,
+  { numberClass: string; tagClass: string }
 > = {
-  HIGH: {
-    label: '꼭 확인',
+  '확인 필요': {
     numberClass: 'bg-[#FFF0F0] text-[#D92D20]',
     tagClass: 'text-[#D92D20]',
   },
-  MEDIUM: {
-    label: '물어보기',
+  참고: {
     numberClass: 'bg-[#FFF8E6] text-[#B45309]',
     tagClass: 'text-[#B45309]',
-  },
-  LOW: {
-    label: '안심',
-    numberClass: 'bg-[#ECFDF3] text-[#067647]',
-    tagClass: 'text-[#067647]',
   },
 };
 
@@ -362,16 +357,21 @@ function buildFullSpeechScript(result: ContractAnalysisResult): string {
   result.clauses.slice(0, 3).forEach((clause, index) => {
     const ordinal =
       CLAUSE_ORDINALS[index] ?? `${index + 1}번째로 확인하실 내용입니다.`;
-    parts.push(`${ordinal} ${clause.clauseTitle}. ${clause.plainExplanation}`);
+    const title = clause.clauseTitle ? `${clause.clauseTitle}. ` : '';
+    parts.push(`${ordinal} ${title}${clause.reasonPlain}`);
   });
 
   return cleanSpeechText(parts.join(' '));
 }
 
-function buildClauseSpeechScript(clause: AnalyzedClause): string {
-  const parts: string[] = [clause.clauseTitle, clause.plainExplanation];
-  if (clause.politeMessage && clause.politeMessage.trim().length > 0) {
-    parts.push(`상대방에게는 이렇게 여쭤보시면 좋아요. ${clause.politeMessage}`);
+function buildClauseSpeechScript(clause: ClauseCheckCard): string {
+  const parts: string[] = [];
+  if (clause.clauseTitle) {
+    parts.push(clause.clauseTitle);
+  }
+  parts.push(clause.reasonPlain);
+  if (clause.questionScript && clause.questionScript.trim().length > 0) {
+    parts.push(`상대방에게는 이렇게 여쭤보시면 좋아요. ${clause.questionScript}`);
   }
   return cleanSpeechText(parts.join('. '));
 }
@@ -407,8 +407,8 @@ function buildFamilyShareText(
 ): string {
   const traffic = TRAFFIC_LIGHT_MAP[result.overallStatus];
   const header = isSampleRun
-    ? '[세이프사인 예시 계약서 확인 결과]'
-    : '[세이프사인 계약서 확인 결과]';
+    ? `[${BRAND.displayName} 모의 계약서 확인 결과]`
+    : `[${BRAND.displayName} 계약서 확인 결과]`;
 
   const lines: string[] = [
     header,
@@ -420,20 +420,19 @@ function buildFamilyShareText(
   if (result.clauses.length > 0) {
     lines.push('', '꼭 확인해 볼 내용:');
     result.clauses.slice(0, 3).forEach((clause, idx) => {
-      lines.push(
-        `${idx + 1}. ${clause.clauseTitle}\n- ${clause.plainExplanation}`,
-      );
+      const heading = clause.clauseTitle || `확인 항목 ${idx + 1}`;
+      lines.push(`${idx + 1}. ${heading}\n- ${clause.reasonPlain}`);
     });
   }
 
   lines.push(
     '',
-    '※ 참고용 안내이며, 중요한 계약은 가족이나 전문가와 함께 확인해 주세요.',
+    `※ ${BRAND.disclaimerShort}. 중요한 계약은 가족이나 전문가와 함께 확인해 주세요.`,
   );
   return lines.join('\n');
 }
 
-export default function SeniorSafeSignPage() {
+export default function SeniorPlaynPage() {
   const router = useRouter();
 
   // 하이드레이션 안전 로컬 설정 ([글씨 더 크게], [느리게 듣기])
@@ -464,8 +463,11 @@ export default function SeniorSafeSignPage() {
   const [isAnalyzingLong, setIsAnalyzingLong] = useState(false);
 
   const [result, setResult] = useState<ContractAnalysisResult | null>(null);
+  const [resultSource, setResultSource] = useState<FunnelSource>('mock');
   const [isSampleRun, setIsSampleRun] = useState(false);
   const [noticeBanner, setNoticeBanner] = useState<NoticeBanner | null>(null);
+  const [isPrivacyAgreed, setIsPrivacyAgreed] = useState(false);
+  const [isCrossBorderAgreed, setIsCrossBorderAgreed] = useState(false);
 
   // 오디오 단일 재생 제어(Mutex): 'full' | clause.id | null
   const [activeAudioKey, setActiveAudioKey] = useState<'full' | string | null>(
@@ -517,6 +519,41 @@ export default function SeniorSafeSignPage() {
       applyAudioPlaybackRate(audioRef.current, isSlowTts);
     }
   }, [isSlowTts]);
+
+  // 1단계 퍼널: 큰글씨 모드 방문 기록 + ?mock=senior-telecom 자동 진입
+  useEffect(() => {
+    trackFunnelEvent('funnel_visit', {
+      mode: 'senior',
+      source: 'mock',
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    const matchedMock = findMockContractById(params.get('mock'));
+    if (!matchedMock) return;
+
+    const timer = setTimeout(() => {
+      const startedAt = performance.now();
+      trackFunnelEvent('funnel_sample_select', {
+        mode: 'senior',
+        source: 'mock',
+      });
+      trackFunnelEvent('funnel_input_ready', {
+        mode: 'senior',
+        source: 'mock',
+      });
+      setResult(buildMockAnalysisResult(matchedMock));
+      setResultSource('mock');
+      setIsSampleRun(true);
+      setPhase('result');
+      trackFunnelEvent('funnel_analyze_complete', {
+        mode: 'senior',
+        source: 'mock',
+        duration_ms: Math.max(1, Math.round(performance.now() - startedAt)),
+      });
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, []);
 
   // 단계별 분석 로딩 타이머 (0초 → 3.5초 → 8초, 15초 이상 시 안내 문구 표시)
   useEffect(() => {
@@ -675,6 +712,8 @@ export default function SeniorSafeSignPage() {
     setCloseGuardTarget(null);
     setIsSharePasteModalOpen(false);
     setIsSampleRun(false);
+    setIsPrivacyAgreed(false);
+    setIsCrossBorderAgreed(false);
     setAnalyzingStep(0);
     setIsAnalyzingLong(false);
     setPhase('idle');
@@ -911,6 +950,12 @@ export default function SeniorSafeSignPage() {
     ) => {
       if (inFlightRef.current) return;
       inFlightRef.current = true;
+      const funnelSource: FunnelSource = sampleFlag ? 'mock' : 'upload';
+      const startedAt = performance.now();
+      trackFunnelEvent('funnel_input_ready', {
+        mode: 'senior',
+        source: funnelSource,
+      });
       clearCachedAudios();
       setAnalyzingStep(0);
       setIsAnalyzingLong(false);
@@ -935,8 +980,7 @@ export default function SeniorSafeSignPage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             ...payload,
-            uiLang: 'ko',
-            jurisdiction: 'KR',
+            isMockSample: sampleFlag,
             mode: 'senior',
           } satisfies AnalyzeRequest),
           signal: controller.signal,
@@ -1056,7 +1100,13 @@ export default function SeniorSafeSignPage() {
           })),
         );
         setResult(parsed);
+        setResultSource(funnelSource);
         setPhase('result');
+        trackFunnelEvent('funnel_analyze_complete', {
+          mode: 'senior',
+          source: funnelSource,
+          duration_ms: Math.max(1, Math.round(performance.now() - startedAt)),
+        });
         if (typeof window !== 'undefined') {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
@@ -1087,6 +1137,9 @@ export default function SeniorSafeSignPage() {
 
   const handleAnalyzePhotos = async () => {
     if (
+      !ALLOW_REAL_CONTRACT_UPLOAD ||
+      !isPrivacyAgreed ||
+      !isCrossBorderAgreed ||
       inFlightRef.current ||
       isProcessingPhotos ||
       isRotating ||
@@ -1123,19 +1176,40 @@ export default function SeniorSafeSignPage() {
 
   const handleTrySample = () => {
     if (inFlightRef.current || isProcessingPhotos) return;
+    const seniorMock = findMockContractById('senior-telecom');
+    if (!seniorMock) return;
+
+    const startedAt = performance.now();
+    clearCachedAudios();
     revokeAllPhotos(photosRef.current);
     setPhotos([]);
     setActiveIndex(0);
     setShowAddPicker(false);
-    const sanitized = redactPii(SENIOR_SAMPLE_CONTRACT).sanitizedText;
-    void callAnalyzeApi(
-      {
-        category: 'LEASE',
-        contractText: sanitized,
-      },
-      true,
-      0,
-    );
+    setNoticeBanner(null);
+
+    trackFunnelEvent('funnel_sample_select', {
+      mode: 'senior',
+      source: 'mock',
+    });
+    trackFunnelEvent('funnel_input_ready', {
+      mode: 'senior',
+      source: 'mock',
+    });
+
+    setResult(buildMockAnalysisResult(seniorMock));
+    setResultSource('mock');
+    setIsSampleRun(true);
+    setPhase('result');
+
+    trackFunnelEvent('funnel_analyze_complete', {
+      mode: 'senior',
+      source: 'mock',
+      duration_ms: Math.max(1, Math.round(performance.now() - startedAt)),
+    });
+
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const speakWithBrowserFallback = useCallback(
@@ -1325,13 +1399,17 @@ export default function SeniorSafeSignPage() {
     void handlePlayAudioForKey('full', buildFullSpeechScript(result));
   };
 
-  const handleToggleClauseSpeech = (clause: AnalyzedClause) => {
+  const handleToggleClauseSpeech = (clause: ClauseCheckCard) => {
     void handlePlayAudioForKey(clause.id, buildClauseSpeechScript(clause));
   };
 
   const handleCopyClauseMessage = async (clauseId: string, message: string) => {
     const copied = await copyTextWithFallback(message);
     if (!copied) return;
+    trackFunnelEvent('funnel_script_copy', {
+      mode: 'senior',
+      source: resultSource,
+    });
     setCopiedClauseId(clauseId);
     if (copyTimerRef.current) {
       clearTimeout(copyTimerRef.current);
@@ -1353,8 +1431,12 @@ export default function SeniorSafeSignPage() {
     ) {
       try {
         await navigator.share({
-          title: '세이프사인 계약서 확인 결과',
+          title: `${BRAND.displayName} 계약서 확인 결과`,
           text: shareText,
+        });
+        trackFunnelEvent('funnel_script_copy', {
+          mode: 'senior',
+          source: resultSource,
         });
         showShareNotice('가족에게 결과를 보냈어요.');
         return;
@@ -1368,6 +1450,10 @@ export default function SeniorSafeSignPage() {
 
     const copied = await copyTextWithFallback(shareText);
     if (copied) {
+      trackFunnelEvent('funnel_script_copy', {
+        mode: 'senior',
+        source: resultSource,
+      });
       setIsSharePasteModalOpen(true);
     } else {
       showShareNotice(
@@ -1400,7 +1486,7 @@ export default function SeniorSafeSignPage() {
     const targetUrl =
       typeof window !== 'undefined'
         ? `${window.location.origin}/senior`
-        : 'https://safesign-mvp.vercel.app/senior';
+        : `${BRAND.siteUrl}/senior`;
     const copied = await copyTextWithFallback(targetUrl);
     if (!copied) return;
     setUrlCopied(true);
@@ -1488,7 +1574,7 @@ export default function SeniorSafeSignPage() {
         className="sr-only"
       />
 
-      {/* 상단 고정 헤더: SafeSign S 로고 + 일반 화면 텍스트 버튼 */}
+      {/* 상단 고정 헤더: Playn 로고 + 일반 화면 텍스트 버튼 */}
       <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs">
         <div className="mx-auto flex max-w-lg items-center justify-between gap-2 px-5 py-3.5">
           <button
@@ -1496,10 +1582,10 @@ export default function SeniorSafeSignPage() {
             onClick={handleRequestNewContract}
             className="inline-flex min-w-0 items-center gap-2 rounded-xl py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
           >
-            <SafeSignLogo variant="mark" className="h-7 w-7 shrink-0" priority />
-            <span className="truncate text-[20px] font-bold tracking-tight text-[#191F28]">
-              SafeSign{' '}
-              <span className="font-semibold text-[#1E3A5F]">큰글씨</span>
+            <BrandLogo variant="mark" className="h-7 w-7 shrink-0" />
+            <span className="truncate text-[19px] font-bold tracking-tight text-[#191F28]">
+              {BRAND.brandName}{' '}
+              <span className="font-semibold text-[#1E3A5F]">큰글씨·음성</span>
             </span>
           </button>
 
@@ -1607,68 +1693,101 @@ export default function SeniorSafeSignPage() {
                 <h1
                   className={`text-balance font-bold tracking-tight text-[#191F28] ${heroTitleClass}`}
                 >
-                  사인하기 전에
+                  서명 전에 한 번만,
                   <br />
-                  사진만 찍어 보세요
+                  쉬운 말과 큰 소리로
                 </h1>
                 <p className="text-balance text-[#4E5968]">
-                  여러 장 계약서도 최대 5장까지 한 번에 보고, 쉬운 말로 크게
-                  읽어드려요.
+                  어려운 계약서를 큰 글씨와 한국어 음성으로 차근차근 읽어드려요.
                 </p>
               </div>
 
-              <div className="mt-8 space-y-3">
-                <label
-                  htmlFor={cameraInputId}
-                  aria-disabled={isProcessingPhotos}
-                  className={`flex min-h-[72px] w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#1E3A5F] px-5 py-4 font-bold tracking-tight text-white transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-within:ring-2 focus-within:ring-[#1E3A5F] focus-within:ring-offset-2 ${
-                    isProcessingPhotos ? 'pointer-events-none opacity-70' : ''
-                  } ${primaryBtnTextClass}`}
-                >
-                  {isProcessingPhotos ? (
-                    <Loader2
-                      className="h-6 w-6 shrink-0 animate-spin"
-                      strokeWidth={2.2}
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Camera
+              {!ALLOW_REAL_CONTRACT_UPLOAD ? (
+                <div className="mt-6 rounded-2xl bg-[#F8FAFC] p-4 text-[16px] leading-relaxed text-[#333D4B]">
+                  <p className="font-bold text-[#1E3A5F]">
+                    지금은 모의 계약서 체험 기간이에요
+                  </p>
+                  <p className="mt-1">
+                    개인 계약서 사진 확인은 보안 확인 후 열릴 예정이에요. 아래
+                    예시 계약서로 먼저 큰 글씨와 음성 안내를 체험해 보세요.
+                  </p>
+                </div>
+              ) : null}
+
+              <div className="mt-7 space-y-3">
+                {ALLOW_REAL_CONTRACT_UPLOAD ? (
+                  <>
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-[15px] font-semibold leading-relaxed text-amber-950">
+                      {BRAND.photoPdfMaskingNotice}.
+                    </div>
+
+                    <label
+                      htmlFor={cameraInputId}
+                      aria-disabled={isProcessingPhotos}
+                      className={`flex min-h-[72px] w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#1E3A5F] px-5 py-4 font-bold tracking-tight text-white transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-within:ring-2 focus-within:ring-[#1E3A5F] focus-within:ring-offset-2 ${
+                        isProcessingPhotos ? 'pointer-events-none opacity-70' : ''
+                      } ${primaryBtnTextClass}`}
+                    >
+                      {isProcessingPhotos ? (
+                        <Loader2
+                          className="h-6 w-6 shrink-0 animate-spin"
+                          strokeWidth={2.2}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Camera
+                          className="h-6 w-6 shrink-0"
+                          strokeWidth={2.2}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>지금 사진 찍기</span>
+                    </label>
+
+                    <label
+                      htmlFor={galleryInputId}
+                      aria-disabled={isProcessingPhotos}
+                      className={`flex min-h-[68px] w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#E5E8EB] px-5 py-4 font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] active:scale-[0.99] ${
+                        isProcessingPhotos ? 'pointer-events-none opacity-70' : ''
+                      } ${primaryBtnTextClass}`}
+                    >
+                      <Images
+                        className="h-6 w-6 shrink-0"
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
+                      <span>저장된 사진 고르기</span>
+                    </label>
+
+                    <button
+                      type="button"
+                      disabled={isProcessingPhotos}
+                      onClick={handleTrySample}
+                      className={`flex min-h-[64px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#F8FAFC] px-5 py-4 font-bold tracking-tight text-[#4E5968] transition-colors hover:bg-[#EEF2F6] hover:text-[#191F28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 ${secondaryBtnTextClass}`}
+                    >
+                      <FileText
+                        className="h-5 w-5 shrink-0"
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
+                      <span>어르신 통신·생활 약관 미리 해보기</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isProcessingPhotos}
+                    onClick={handleTrySample}
+                    className={`flex min-h-[72px] w-full items-center justify-center gap-3 rounded-2xl bg-[#1E3A5F] px-5 py-4 font-bold tracking-tight text-white transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 ${primaryBtnTextClass}`}
+                  >
+                    <FileText
                       className="h-6 w-6 shrink-0"
                       strokeWidth={2.2}
                       aria-hidden="true"
                     />
-                  )}
-                  <span>지금 사진 찍기</span>
-                </label>
-
-                <label
-                  htmlFor={galleryInputId}
-                  aria-disabled={isProcessingPhotos}
-                  className={`flex min-h-[68px] w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#E5E8EB] px-5 py-4 font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] active:scale-[0.99] ${
-                    isProcessingPhotos ? 'pointer-events-none opacity-70' : ''
-                  } ${primaryBtnTextClass}`}
-                >
-                  <Images
-                    className="h-6 w-6 shrink-0"
-                    strokeWidth={2.2}
-                    aria-hidden="true"
-                  />
-                  <span>저장된 사진 고르기</span>
-                </label>
-
-                <button
-                  type="button"
-                  disabled={isProcessingPhotos}
-                  onClick={handleTrySample}
-                  className={`flex min-h-[64px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#F8FAFC] px-5 py-4 font-bold tracking-tight text-[#4E5968] transition-colors hover:bg-[#EEF2F6] hover:text-[#191F28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 ${secondaryBtnTextClass}`}
-                >
-                  <FileText
-                    className="h-5 w-5 shrink-0"
-                    strokeWidth={2.2}
-                    aria-hidden="true"
-                  />
-                  <span>예시 계약서로 미리 해보기</span>
-                </button>
+                    <span>어르신 통신·생활 약관 미리 해보기</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1679,11 +1798,8 @@ export default function SeniorSafeSignPage() {
                 aria-hidden="true"
               />
               <div className="min-w-0 space-y-1">
-                <p>
-                  이름·주민번호·계좌번호는 종이나 포스트잇으로 가리고 두 손으로
-                  찍어 주세요.
-                </p>
-                <p>사진은 확인하는 동안만 쓰고 서버에 저장하지 않아요.</p>
+                <p>{BRAND.photoPdfMaskingNotice}.</p>
+                <p>사진은 확인하는 동안만 쓰고 자체 서버에 저장하지 않아요.</p>
               </div>
             </div>
 
@@ -1706,11 +1822,12 @@ export default function SeniorSafeSignPage() {
             <div className="space-y-4 rounded-3xl bg-white p-6 shadow-sm">
               <div className="space-y-1.5">
                 <h2 className="text-[20px] font-bold tracking-tight text-[#191F28] sm:text-[22px]">
-                  세이프사인 큰글씨 이용 안내
+                  {BRAND.displayName} {BRAND.easyReadName} 안내
                 </h2>
                 <p className="text-[16px] leading-relaxed text-[#4E5968] sm:text-[17px]">
-                  어려운 계약서 내용을 손주처럼 쉬운 말로 최대 3가지 핵심만
-                  추려 설명하고, 큰 소리로 읽어드리는 참고용 읽기 도우미예요.
+                  어려운 계약서 내용을 쉬운 말로 최대 3가지 핵심만 추려
+                  설명하고, 큰 소리로 읽어드리는 참고용 정보이며 법률 자문이
+                  아닙니다.
                 </p>
               </div>
 
@@ -1753,6 +1870,12 @@ export default function SeniorSafeSignPage() {
                 </span>
                 <Link href="/ko/terms" className="hover:underline">
                   일반약관 안내
+                </Link>
+                <span aria-hidden="true" className="text-[#D5D9DE]">
+                  ·
+                </span>
+                <Link href="/privacy" className="hover:underline">
+                  개인정보 처리방침
                 </Link>
               </div>
             </div>
@@ -1981,11 +2104,28 @@ export default function SeniorSafeSignPage() {
                 </button>
               )}
 
+              {/* 분리된 필수 동의 2건 + [안내] 블록 (실제 사진 전송 직전 필수) */}
+              <div className="rounded-3xl bg-white p-5 shadow-sm">
+                <ConsentSection
+                  isPrivacyAgreed={isPrivacyAgreed}
+                  onPrivacyAgreedChange={setIsPrivacyAgreed}
+                  isCrossBorderAgreed={isCrossBorderAgreed}
+                  onCrossBorderAgreedChange={setIsCrossBorderAgreed}
+                  disabled={isProcessingPhotos || isRotating}
+                  size="large"
+                />
+              </div>
+
               <button
                 type="button"
-                disabled={isProcessingPhotos || isRotating}
+                disabled={
+                  isProcessingPhotos ||
+                  isRotating ||
+                  !isPrivacyAgreed ||
+                  !isCrossBorderAgreed
+                }
                 onClick={() => void handleAnalyzePhotos()}
-                className={`flex min-h-[70px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#1E3A5F] px-5 py-4 font-bold tracking-tight text-white shadow-sm transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-60 ${primaryBtnTextClass}`}
+                className={`flex min-h-[70px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#1E3A5F] px-5 py-4 font-bold tracking-tight text-white shadow-sm transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-[#D5D9DE] disabled:text-[#6B7684] ${primaryBtnTextClass}`}
               >
                 {isProcessingPhotos ? (
                   <Loader2
@@ -2000,7 +2140,11 @@ export default function SeniorSafeSignPage() {
                     aria-hidden="true"
                   />
                 )}
-                <span>이대로 스캔하기 (총 {photos.length}장)</span>
+                <span>
+                  {!isPrivacyAgreed || !isCrossBorderAgreed
+                    ? '위 필수 동의 2건을 먼저 체크해 주세요'
+                    : `이대로 확인하기 (총 ${photos.length}장)`}
+                </span>
               </button>
             </div>
           </section>
@@ -2196,7 +2340,9 @@ export default function SeniorSafeSignPage() {
                 </h2>
 
                 {result.clauses.slice(0, 3).map((clause, idx) => {
-                  const style = RISK_STYLE_MAP[clause.riskLevel];
+                  const style =
+                    BADGE_STYLE_MAP[clause.badge] ?? BADGE_STYLE_MAP['참고'];
+                  const verifiedLaws = resolveVerifiedLaws(clause.lawIds);
                   const isCopied = copiedClauseId === clause.id;
                   const isCardLoading =
                     activeAudioKey === clause.id &&
@@ -2208,9 +2354,9 @@ export default function SeniorSafeSignPage() {
                   return (
                     <article
                       key={clause.id}
-                      className="rounded-3xl bg-white p-6 shadow-sm"
+                      className="space-y-4 rounded-3xl bg-white p-6 shadow-sm"
                     >
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex flex-wrap items-center gap-2.5">
                         <span
                           className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[16px] font-bold ${style.numberClass}`}
                         >
@@ -2219,32 +2365,108 @@ export default function SeniorSafeSignPage() {
                         <span
                           className={`text-[16px] font-bold ${style.tagClass}`}
                         >
-                          {style.label}
+                          {clause.badge}
                         </span>
                       </div>
 
-                      <h3
-                        className={`mt-3 font-bold tracking-tight text-[#191F28] ${cardTitleClass}`}
-                      >
-                        {clause.clauseTitle}
-                      </h3>
+                      {clause.clauseTitle ? (
+                        <h3
+                          className={`font-bold tracking-tight text-[#191F28] ${cardTitleClass}`}
+                        >
+                          {clause.clauseTitle}
+                        </h3>
+                      ) : null}
 
-                      <p className="mt-3 text-[#333D4B]">
-                        {clause.plainExplanation}
-                      </p>
+                      {/* 1. 계약서 원문 */}
+                      <div className="rounded-2xl bg-[#F8FAFC] p-4">
+                        <p className="text-[15px] font-bold text-[#4E5968]">
+                          1. 계약서 원문
+                        </p>
+                        <p className="mt-1.5 text-[17px] leading-relaxed font-medium text-[#191F28]">
+                          “{clause.quote}”
+                        </p>
+                      </div>
 
-                      {clause.politeMessage ? (
-                        <div className="mt-5 rounded-2xl bg-[#F8FAFC] p-4">
+                      {/* 2. 확인이 필요한 이유 */}
+                      <div>
+                        <p className="text-[15px] font-bold text-[#4E5968]">
+                          2. 확인이 필요한 이유
+                        </p>
+                        <p className="mt-1.5 text-[#191F28]">
+                          {clause.reasonPlain}
+                        </p>
+                      </div>
+
+                      {/* 3. 근거 조문 (화이트리스트 검증) */}
+                      <div className="space-y-2">
+                        <p className="flex items-center gap-1.5 text-[15px] font-bold text-[#4E5968]">
+                          <BookOpen
+                            className="h-4 w-4 shrink-0 text-[#1E3A5F]"
+                            strokeWidth={2.2}
+                            aria-hidden="true"
+                          />
+                          <span>3. 근거 조문</span>
+                        </p>
+                        {verifiedLaws.length > 0 ? (
+                          <ul className="space-y-2">
+                            {verifiedLaws.map((law) => (
+                              <li
+                                key={law.id}
+                                className="rounded-2xl bg-[#F8FAFC] p-4"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-[16px] font-bold text-[#191F28]">
+                                    {law.statuteName} {law.article}
+                                  </span>
+                                  <a
+                                    href={law.officialUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-[14px] font-bold text-[#1E3A5F] underline underline-offset-2"
+                                  >
+                                    <span>공식 조문 보기</span>
+                                    <ExternalLink
+                                      className="h-4 w-4 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  </a>
+                                </div>
+                                <p className="mt-1.5 text-[16px] leading-relaxed text-[#4E5968]">
+                                  {law.plainSummary}
+                                </p>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="rounded-2xl bg-[#FFF8E6] px-4 py-3 text-[16px] font-bold text-[#B45309]">
+                            관련 법령 직접 확인 필요 (공식 기관 문의 권장)
+                          </p>
+                        )}
+                      </div>
+
+                      {/* 4. 확신 정도 */}
+                      <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-[#F8FAFC] px-4 py-3">
+                        <span className="text-[15px] font-bold text-[#4E5968]">
+                          4. 확신 정도:
+                        </span>
+                        <span className="rounded-full bg-white px-3 py-0.5 text-[15px] font-bold text-[#1E3A5F] shadow-2xs">
+                          {clause.confidence}
+                        </span>
+                      </div>
+
+                      {/* 5. 물어볼 말 */}
+                      {clause.questionScript ? (
+                        <div className="rounded-2xl bg-[#F8FAFC] p-4">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <p className="text-[16px] font-bold text-[#1E3A5F]">
-                              이렇게 여쭤보세요
+                              5. 이렇게 물어보세요
                             </p>
                             <button
                               type="button"
                               onClick={() =>
                                 void handleCopyClauseMessage(
                                   clause.id,
-                                  clause.politeMessage ?? '',
+                                  clause.questionScript,
                                 )
                               }
                               className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
@@ -2269,13 +2491,13 @@ export default function SeniorSafeSignPage() {
                                     strokeWidth={2.2}
                                     aria-hidden="true"
                                   />
-                                  <span>문구 복사</span>
+                                  <span>물어볼 말 복사</span>
                                 </>
                               )}
                             </button>
                           </div>
                           <p className="mt-2.5 text-[#191F28]">
-                            “{clause.politeMessage}”
+                            “{clause.questionScript}”
                           </p>
                         </div>
                       ) : null}
@@ -2287,7 +2509,7 @@ export default function SeniorSafeSignPage() {
                         disabled={isCardLoading}
                         aria-busy={isCardLoading}
                         aria-pressed={isCardPlaying}
-                        className={`mt-4 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:cursor-wait disabled:opacity-80 ${secondaryBtnTextClass} ${
+                        className={`flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:cursor-wait disabled:opacity-80 ${secondaryBtnTextClass} ${
                           isCardPlaying
                             ? 'bg-[#D92D20] text-white hover:bg-[#B42318]'
                             : 'bg-[#F2F4F6] text-[#1E3A5F] hover:bg-[#E5E8EB]'
@@ -2375,8 +2597,8 @@ export default function SeniorSafeSignPage() {
                 aria-hidden="true"
               />
               <p>
-                사진은 확인하는 동안만 쓰고 서버에 저장하지 않아요. 중요한 계약은
-                꼭 가족이나 전문가와 함께 확인하세요.
+                {BRAND.disclaimerShort}. 중요한 계약은 꼭 가족이나 전문가와 함께
+                확인하세요.
               </p>
             </div>
           </section>

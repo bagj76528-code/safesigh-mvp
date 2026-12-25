@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { BRAND } from '@/config/brand';
 import { LandingTemplate } from '@/components/LandingTemplate';
 import { LANDING_PAGES, SITE_URL } from '@/lib/landing-content';
 
@@ -17,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
       url: `${SITE_URL}${page.canonicalPath}`,
       type: 'website',
       locale: 'ko_KR',
-      siteName: 'SafeSign',
+      siteName: BRAND.brandName,
     },
   };
 }
