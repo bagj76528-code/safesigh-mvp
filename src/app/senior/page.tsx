@@ -46,7 +46,13 @@ import {
 } from '@/data/mockContracts';
 import { BrandLogo } from '@/components/BrandLogo';
 import { ConsentSection } from '@/components/playn/ConsentSection';
-import { trackFunnelEvent, type FunnelSource } from '@/lib/analytics';
+import {
+  hasSessionInterestClicked,
+  recordInterestClick,
+  subscribeInterestClicked,
+  trackFunnelEvent,
+  type FunnelSource,
+} from '@/lib/analytics';
 import { copyTextWithFallback } from '@/lib/clipboard';
 import {
   MAX_SENIOR_PHOTOS,
@@ -451,6 +457,11 @@ export default function SeniorPlaynPage() {
     getStandaloneSnapshot,
     getServerFalse,
   );
+  const interestClicked = useSyncExternalStore(
+    subscribeInterestClicked,
+    hasSessionInterestClicked,
+    getServerFalse,
+  );
 
   const [phase, setPhase] = useState<SeniorPhase>('idle');
   const [photos, setPhotos] = useState<SeniorPhotoItem[]>([]);
@@ -721,6 +732,13 @@ export default function SeniorPlaynPage() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, [clearCachedAudios, revokeAllPhotos]);
+
+  const handleInterestClick = useCallback(() => {
+    recordInterestClick({
+      mode: 'senior',
+      source: resultSource,
+    });
+  }, [resultSource]);
 
   const handleRequestNewContract = () => {
     if (phase === 'result') {
@@ -2159,10 +2177,10 @@ export default function SeniorPlaynPage() {
               <h1
                 className={`text-balance font-bold tracking-tight text-[#191F28] ${sectionTitleClass}`}
               >
-                계약서를 꼼꼼히 확인하고 있어요
+                조항을 꼼꼼히 확인하고 있어요
               </h1>
               <p className="text-[#4E5968]">
-                화면을 닫지 말고 잠시만 기다려 주세요.
+                보통 5~10초 정도 걸려요. 화면을 닫지 말고 잠시만 기다려 주세요.
               </p>
             </div>
 
@@ -2549,6 +2567,47 @@ export default function SeniorPlaynPage() {
                 })}
               </div>
             ) : null}
+
+            {/* 수요 측정 보조 CTA (결제·개인정보 수집 없음) */}
+            <div className="space-y-3 pt-1">
+              <button
+                type="button"
+                onClick={handleInterestClick}
+                aria-pressed={interestClicked}
+                disabled={interestClicked}
+                className={`flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-2xl px-5 py-4 font-bold tracking-tight shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${secondaryBtnTextClass} ${
+                  interestClicked
+                    ? 'cursor-default bg-[#EEF2F6] text-[#1E3A5F]'
+                    : 'bg-white text-[#1E3A5F] hover:bg-[#EEF2F6]'
+                }`}
+              >
+                {interestClicked ? (
+                  <CheckCircle2
+                    className="h-5 w-5 shrink-0 text-[#1E3A5F]"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <FileText
+                    className="h-5 w-5 shrink-0 text-[#1E3A5F]"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                )}
+                <span>정밀 리포트 · 상황별 상세 가이드 (준비 중)</span>
+              </button>
+
+              {interestClicked ? (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className="rounded-2xl bg-white p-5 font-semibold leading-relaxed text-[#1E3A5F] shadow-sm"
+                >
+                  현재 정밀 리포트와 상황별 상세 가이드를 준비 중입니다. 관심을
+                  표시해 주셔서 감사합니다.
+                </p>
+              ) : null}
+            </div>
 
             {/* 공유 확인 알림 (네이티브 공유 완료 또는 복사 실패 시) */}
             {shareNotice ? (

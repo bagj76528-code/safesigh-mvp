@@ -29,19 +29,13 @@ export const BRAND = {
   easyReadShortName: '큰글씨·음성 모드',
   easyReadManifestShortName: '플레인 큰글씨',
   siteUrl: SITE_URL,
-  // TODO_CONFIRM: 실제 운영 문의 이메일 주소로 교체 필요
-  contactEmail: '[TODO_CONFIRM: 운영 문의 이메일 주소]',
-  // TODO_CONFIRM: 개인정보 보호책임자 성명 및 부서명으로 교체 필요
-  privacyOfficer: '[TODO_CONFIRM: 개인정보 보호책임자 성명 / 담당 부서]',
-  // TODO_CONFIRM: Google LLC 개인정보 보호 담당자 공식 연락처·문의 URL 확인 필요
+  contactEmail: 'bagj76528@gmail.com',
+  privacyOfficer: 'Playn 운영팀 (개인정보 보호담당: Park.Jay)',
   googlePrivacyContact:
-    'Google LLC ([TODO_CONFIRM: Google LLC 개인정보 보호 담당자 연락처 및 공식 문의 URL])',
-  // TODO_CONFIRM: 실제 Gemini API 처리 리전/국가 확정 후 명시 필요
-  crossBorderCountry:
-    '[TODO_CONFIRM: 실제 처리 국가 확정 필요 (미국 등 Google LLC 글로벌 데이터센터)]',
-  // TODO_CONFIRM: Google LLC 유료 API 약관 기준 남용 방지 임시 로그 보관 기간 확인 필요
+    'Google LLC (1600 Amphitheatre Parkway, Mountain View, CA 94043, USA / 개인정보 문의: https://policies.google.com/privacy)',
+  crossBorderCountry: '미국 (및 Google LLC가 운영하는 글로벌 데이터센터 소재국)',
   crossBorderRetention:
-    '계약서 조항 해설 생성 목적에 한해 일시 처리되며 자체 서버·DB에는 저장하지 않음 ([TODO_CONFIRM: Google LLC 유료 API 정책상 남용 방지 임시 로그 보관 기간 확인 필요])',
+    '계약서 조항 해설 생성 목적에 한해 일시 처리되며 Playn 자체 서버·DB에는 저장하지 않음 (Google LLC는 Gemini API 약관 https://ai.google.dev/gemini-api/terms 에 따른 서비스 제공 및 남용 방지 임시 보관 기간 경과 후 파기)',
   disclaimerShort: '참고용 정보이며 법률 자문이 아닙니다',
   disclaimerFull:
     'Playn(플레인)은 인공지능을 활용한 계약서 읽기 보조 도구이며, 변호사법·공인노무사법상 법률 상담·감정·대리를 제공하지 않습니다. 제공되는 해설과 확인 질문 초안은 참고용 정보이며 법률 자문이 아닙니다. 서명 전 최종 판단과 분쟁 대응은 반드시 변호사·공인노무사 등 전문가의 확인을 받으시기 바랍니다.',

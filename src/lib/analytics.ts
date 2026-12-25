@@ -20,7 +20,8 @@ import { track } from '@vercel/analytics';
  *     'funnel_sample_select',
  *     'funnel_input_ready',
  *     'funnel_analyze_complete',
- *     'funnel_script_copy'
+ *     'funnel_script_copy',
+ *     'funnel_interest_click'
  *   )),
  *   session_id text not null,
  *   mode text not null check (mode in ('standard', 'senior')),
@@ -40,6 +41,7 @@ export const FUNNEL_EVENTS = [
   'funnel_input_ready',
   'funnel_analyze_complete',
   'funnel_script_copy',
+  'funnel_interest_click',
 ] as const;
 
 export type FunnelEventName = (typeof FUNNEL_EVENTS)[number];
@@ -69,6 +71,8 @@ export interface FunnelAnalyticsAdapter {
 
 const SESSION_ID_STORAGE_KEY = 'playn_anon_session_id';
 const LOCAL_BUFFER_STORAGE_KEY = 'playn_funnel_buffer_v1';
+const INTEREST_CLICKED_STORAGE_KEY = 'playn_interest_clicked_v1';
+const INTEREST_CLICKED_EVENT = 'playn-interest-clicked';
 const MAX_LOCAL_BUFFER_SIZE = 50;
 
 function generateAnonymousSessionId(): string {
@@ -261,4 +265,49 @@ export function trackRateLimited(limitScope: AnalyticsLimitScope): void {
   } catch {
     // ignore
   }
+}
+
+export function subscribeInterestClicked(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener(INTEREST_CLICKED_EVENT, callback);
+  return () => {
+    window.removeEventListener(INTEREST_CLICKED_EVENT, callback);
+  };
+}
+
+export function hasSessionInterestClicked(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.sessionStorage.getItem(INTEREST_CLICKED_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 결제·이메일 수집 없이 순수 클릭 수요만 세션당 1회 기록한다.
+ * 페이로드는 session_id, mode, source, timestamp 메타 키만 포함한다(원문·PII 절대 금지).
+ */
+export function recordInterestClick(input: {
+  mode: FunnelMode;
+  source: FunnelSource;
+}): boolean {
+  if (typeof window === 'undefined') return false;
+  if (hasSessionInterestClicked()) {
+    return false;
+  }
+
+  try {
+    window.sessionStorage.setItem(INTEREST_CLICKED_STORAGE_KEY, '1');
+  } catch {
+    // private browsing 등 무시
+  }
+
+  trackFunnelEvent('funnel_interest_click', {
+    mode: input.mode,
+    source: input.source,
+  });
+
+  window.dispatchEvent(new Event(INTEREST_CLICKED_EVENT));
+  return true;
 }

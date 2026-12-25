@@ -1,25 +1,16 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import type { Part } from '@google/genai';
 import {
-  GoogleGenAI,
-  ThinkingLevel,
-  type Part,
-  type ThinkingConfig,
-} from '@google/genai';
-import {
-  analysisResponseSchema,
-  buildSystemInstruction,
-} from '@/lib/gemini-config';
+  AnalysisCoreError,
+  buildTextAnalysisParts,
+  extractUpstreamHttpStatus,
+  runGeminiContractAnalysis,
+} from '@/lib/analyzeContractCore';
 import {
   analyzeRateLimiter,
   extractClientIp,
   type RateLimitScope,
 } from '@/lib/rateLimit';
-import {
-  LONG_DOCUMENT_CHAR_THRESHOLD,
-  formatRuleHintsForLlm,
-  runRuleEngine,
-} from '@/lib/ruleEngine';
-import { validateAndNormalizeAnalysis } from '@/lib/validateAnalysis';
 import { isBuiltInMockSampleText } from '@/lib/mockSamples';
 import {
   isAnalysisMode,
@@ -35,34 +26,6 @@ import {
 
 export const maxDuration = 60;
 export const preferredRegion = ['icn1'];
-
-/**
- * Gemini 모델명 고정 설정 (지원 종료된 gemini-2.5-flash 사용 금지).
- * TODO_CONFIRM: 프로덕션 배포 전 Google AI Studio / Vertex AI 유료 과금 프로젝트에서
- * GEMINI_MODEL 환경변수에 확정된 최신 안정 모델명을 명시 설정할 것.
- */
-const DEFAULT_GEMINI_MODELS = [
-  'gemini-3.1-flash-lite',
-  'gemini-3.5-flash-lite',
-  'gemini-3.5-flash',
-] as const;
-
-function getCandidateModels(): string[] {
-  const configured = process.env.GEMINI_MODEL?.trim();
-  if (!configured) return [...DEFAULT_GEMINI_MODELS];
-  return [
-    configured,
-    ...DEFAULT_GEMINI_MODELS.filter((model) => model !== configured),
-  ];
-}
-
-function getThinkingConfig(model: string): ThinkingConfig {
-  // Gemini 3.5+ 계열은 thinkingBudget 지정 시 400 오류가 발생하므로 thinkingLevel: LOW 사용
-  if (/gemini-(?:3\.[5-9]|[4-9]\.)/i.test(model)) {
-    return { thinkingLevel: ThinkingLevel.LOW };
-  }
-  return { thinkingBudget: 512 };
-}
 
 /**
  * 무료 API 등급 보호 가드:
@@ -120,13 +83,6 @@ function errorResponse(
   headers?: HeadersInit,
 ): NextResponse<ApiErrorResponse> {
   return NextResponse.json({ error: message }, { status, headers });
-}
-
-function extractHttpStatus(error: unknown): number | null {
-  if (!isRecord(error)) return null;
-  if (typeof error.status === 'number') return error.status;
-  if (typeof error.code === 'number') return error.code;
-  return null;
 }
 
 export async function POST(request: NextRequest) {
@@ -390,120 +346,41 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const ruleResult = runRuleEngine(rawText, category);
-    const ruleHintsText = formatRuleHintsForLlm(ruleResult);
-    hasRuleEngineHints = true;
-    isLongDocumentExcerpt = rawText.length > LONG_DOCUMENT_CHAR_THRESHOLD;
-
-    const contractBodyForLlm = isLongDocumentExcerpt
-      ? ruleResult.focusedExcerpt
-      : rawText;
+    const built = buildTextAnalysisParts(rawText, category);
+    hasRuleEngineHints = built.hasRuleEngineHints;
+    isLongDocumentExcerpt = built.isLongDocumentExcerpt;
 
     console.info(
       '[Playn HybridRuleEngine]',
       JSON.stringify({
         category,
         mode: isLongDocumentExcerpt ? 'excerpt' : 'full',
-        totalClauses: ruleResult.stats.totalClauses,
-        flaggedCount: ruleResult.stats.flaggedCount,
-        originalLength: ruleResult.stats.originalLength,
-        sentLength: contractBodyForLlm.length,
+        ...built.stats,
       }),
     );
 
-    const bodyHeader = isLongDocumentExcerpt
-      ? `[긴 계약서 핵심 발췌본 시작 (원문 ${ruleResult.stats.originalLength}자 → 핵심 발췌 ${contractBodyForLlm.length}자)]`
-      : '[계약서 본문 시작]';
-    const bodyFooter = isLongDocumentExcerpt
-      ? '[긴 계약서 핵심 발췌본 끝]'
-      : '[계약서 본문 끝]';
-
-    parts.push({
-      text: `아래 1차 규칙 점검 결과와 계약서 내용을 시스템 규칙에 따라 검토하고 JSON 형식으로 정리해 주세요.\n\n${ruleHintsText}\n\n${bodyHeader}\n${contractBodyForLlm}\n${bodyFooter}`,
-    });
+    parts.push(...built.parts);
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const candidateModels = getCandidateModels();
-    const systemInstruction = buildSystemInstruction(category, {
+    const { result } = await runGeminiContractAnalysis({
+      apiKey,
+      category,
+      parts,
       mode,
       hasRuleEngineHints,
       isLongDocumentExcerpt,
-      pageCount: imagePageCount > 0 ? imagePageCount : undefined,
-    });
-
-    let responseText: string | undefined;
-    let lastError: unknown;
-
-    for (let i = 0; i < candidateModels.length; i += 1) {
-      const model = candidateModels[i];
-      try {
-        const response = await ai.models.generateContent({
-          model,
-          contents: [{ role: 'user', parts }],
-          config: {
-            systemInstruction,
-            responseMimeType: 'application/json',
-            responseSchema: analysisResponseSchema,
-            temperature: 0.2,
-            thinkingConfig: getThinkingConfig(model),
-          },
-        });
-        responseText = response.text?.trim();
-        lastError = undefined;
-        break;
-      } catch (err) {
-        lastError = err;
-        const status = extractHttpStatus(err);
-        const isFallbackable = status === 503 || status === 404;
-        if (!isFallbackable || i === candidateModels.length - 1) {
-          throw err;
-        }
-        console.warn(
-          `[Playn] 모델 ${model} 호출 실패(status=${status}), 다음 모델로 전환합니다.`,
-        );
-      }
-    }
-
-    if (lastError) {
-      throw lastError;
-    }
-
-    if (!responseText) {
-      return errorResponse(
-        'AI로부터 응답을 받지 못했어요. 잠시 후 다시 시도해 주세요.',
-        502,
-      );
-    }
-
-    let parsedJson: unknown;
-    try {
-      parsedJson = JSON.parse(responseText);
-    } catch {
-      console.error('[Playn] Gemini JSON 파싱 실패');
-      return errorResponse(
-        '정리 결과를 해석하는 중 오류가 발생했어요. 다시 시도해 주세요.',
-        502,
-      );
-    }
-
-    const result = validateAndNormalizeAnalysis(
-      parsedJson,
-      mode,
       imagePageCount,
-    );
-    if (!result) {
-      console.error('[Playn] Gemini 응답 스키마 불일치');
-      return errorResponse(
-        '결과 형식이 올바르지 않아요. 다시 시도해 주세요.',
-        502,
-      );
-    }
+    });
 
     return NextResponse.json(result, { status: 200 });
   } catch (error) {
-    const upstreamStatus = extractHttpStatus(error);
+    if (error instanceof AnalysisCoreError) {
+      console.error(`[Playn] ${error.code}`);
+      return errorResponse(error.message, 502);
+    }
+
+    const upstreamStatus = extractUpstreamHttpStatus(error);
     console.error('[Playn] Gemini API 호출 실패:', error);
 
     if (upstreamStatus === 429) {

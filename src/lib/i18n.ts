@@ -131,6 +131,10 @@ export interface PlaynCopy {
     };
     resetNewBtn: string;
     resetEditBtn: string;
+    interestCta: {
+      buttonLabel: string;
+      noticeText: string;
+    };
   };
   feedback: {
     sectionLabel: string;
@@ -298,9 +302,9 @@ export const COPY: PlaynCopy = {
       '개인정보 수집·이용 동의와 국외이전 동의 2건을 각각 확인하고 체크해 주세요.',
     analyzeDisclaimer: `${BRAND.displayName}은 ${BRAND.disclaimerShort}. 실제 계약 체결 전에는 반드시 전문가의 확인을 받으세요.`,
     loadingSteps: [
-      '계약서 조항을 차근차근 읽고 있습니다...',
-      '법령상 확인이 필요한 항목을 대조 중입니다...',
-      '정중한 확인 질문 초안을 정리 중입니다...',
+      '조항을 꼼꼼히 확인하고 있어요 (보통 5~10초 정도 걸려요)',
+      '법령상 확인이 필요한 항목을 대조하고 있어요...',
+      '정중한 확인 질문 초안을 정리하고 있어요...',
     ],
     ruleEngineFlaggedStatus: (flaggedCount) =>
       `1차 규칙 점검 완료 · 확인 필요 후보 ${flaggedCount}건을 중심으로 정리 중...`,
@@ -375,6 +379,11 @@ export const COPY: PlaynCopy = {
     },
     resetNewBtn: '다른 계약서 확인하기',
     resetEditBtn: '입력 화면으로 돌아가기',
+    interestCta: {
+      buttonLabel: '정밀 리포트 · 상황별 상세 가이드 (준비 중)',
+      noticeText:
+        '현재 정밀 리포트와 상황별 상세 가이드를 준비 중입니다. 관심을 표시해 주셔서 감사합니다.',
+    },
   },
   feedback: {
     sectionLabel: '익명 사용 후기',

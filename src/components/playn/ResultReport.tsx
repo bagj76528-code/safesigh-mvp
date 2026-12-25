@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Pencil, RotateCcw, Share2 } from 'lucide-react';
+import { Check, Copy, FileText, Pencil, RotateCcw, Share2 } from 'lucide-react';
 import { BRAND } from '@/config/brand';
 import type { ContractAnalysisResult, OverallStatus } from '@/types/contract';
 import { COPY } from '@/lib/i18n';
@@ -28,6 +28,8 @@ const OVERALL_STYLE_MAP: Record<OverallStatus, OverallDocumentStyle> = {
 export interface ResultReportProps {
   result: ContractAnalysisResult;
   isSample: boolean;
+  interestClicked?: boolean;
+  onInterestClick?: () => void;
   onNotify: (message: string, variant?: 'success' | 'error') => void;
   onScriptCopy?: () => void;
   onNewAnalysis: () => void;
@@ -37,6 +39,8 @@ export interface ResultReportProps {
 export function ResultReport({
   result,
   isSample,
+  interestClicked = false,
+  onInterestClick,
   onNotify,
   onScriptCopy,
   onNewAnalysis,
@@ -299,6 +303,44 @@ export function ResultReport({
             {copy.emptyClauses}
           </div>
         )}
+
+        {/* 결제·이메일 수집 없는 수요 측정 보조 CTA */}
+        <div className="mt-5 border-t border-slate-100 pt-5">
+          <button
+            type="button"
+            onClick={onInterestClick}
+            aria-pressed={interestClicked}
+            disabled={interestClicked}
+            className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
+              interestClicked
+                ? 'cursor-default border-[#1E3A5F]/25 bg-[#F8FAFC] text-[#1E3A5F]'
+                : 'border-slate-200 bg-white text-slate-700 hover:border-[#1E3A5F] hover:bg-[#F8FAFC] hover:text-[#1E3A5F]'
+            }`}
+          >
+            {interestClicked ? (
+              <Check
+                className="h-4 w-4 shrink-0 text-[#1E3A5F]"
+                aria-hidden="true"
+              />
+            ) : (
+              <FileText
+                className="h-4 w-4 shrink-0 text-slate-400"
+                aria-hidden="true"
+              />
+            )}
+            <span>{copy.interestCta.buttonLabel}</span>
+          </button>
+
+          {interestClicked ? (
+            <p
+              role="status"
+              aria-live="polite"
+              className="mt-2.5 rounded-lg border border-[#1E3A5F]/15 bg-[#F8FAFC] px-3.5 py-2.5 text-xs leading-relaxed font-medium text-[#1E3A5F]"
+            >
+              {copy.interestCta.noticeText}
+            </p>
+          ) : null}
+        </div>
 
         <div className="mt-4 flex flex-col gap-2.5 rounded-lg bg-[#F8FAFC] px-4 py-3.5 text-[11px] leading-relaxed text-slate-500 sm:flex-row sm:items-center sm:justify-between">
           <p className="min-w-0 flex-1">

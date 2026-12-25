@@ -168,9 +168,9 @@ export default function PrivacyPolicyPage() {
               </dl>
             </div>
             <p className="text-xs text-slate-500">
-              {/* TODO_CONFIRM: 유료 과금 프로젝트 및 Google LLC DPA·약관 확정 후 대괄호 항목 최종 갱신 */}
-              ※ 대괄호([TODO_CONFIRM: ...])로 표기된 세부 연락처·보관 기간·처리
-              국가 정보는 유료 API 계약 및 운영자 정보 확정 시 최종 반영됩니다.
+              ※ 현재 베타 검증 기간에는 모의 계약서 체험 중심으로 운영되며, 실제
+              문서를 입력할 경우 이름·연락처·주소 등 개인정보를 반드시 먼저
+              가려야 합니다.
             </p>
           </section>
 
@@ -230,9 +230,7 @@ export default function PrivacyPolicyPage() {
                 </div>
                 <div className="grid grid-cols-1 gap-1 px-4 py-3 sm:grid-cols-[200px_1fr] sm:gap-4">
                   <dt className="font-semibold text-slate-900">시행일</dt>
-                  <dd className="text-slate-600">
-                    [TODO_CONFIRM: 정식 시행일자 확정 후 기재]
-                  </dd>
+                  <dd className="text-slate-600">2026년 12월 26일</dd>
                 </div>
               </dl>
             </div>

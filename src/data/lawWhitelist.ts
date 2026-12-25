@@ -184,6 +184,16 @@ export const LAW_WHITELIST: readonly VerifiedLaw[] = [
     officialUrl: 'https://www.law.go.kr/법령/주택임대차보호법/제10조',
     lastVerified: '2026-12-26',
   },
+  {
+    id: 'CIVIL_623',
+    category: 'lease',
+    statuteName: '민법',
+    article: '제623조(임대인의 의무)',
+    plainSummary:
+      '집주인은 세입자가 집과 기본 시설을 정상적으로 쓸 수 있도록 유지·수선해 줄 의무가 있어, 노후 고장 수리비를 전부 세입자에게 넘기는 특약은 확인이 필요합니다.',
+    officialUrl: 'https://www.law.go.kr/법령/민법/제623조',
+    lastVerified: '2026-12-26',
+  },
 
   // 일반약관·용역 (terms)
   {
@@ -194,6 +204,16 @@ export const LAW_WHITELIST: readonly VerifiedLaw[] = [
     plainSummary:
       '이용자에게 부당하게 불리하거나 예상하기 어려운 숨은 조건(예: 몰래 유료 전환)은 공정성 기준을 꼭 확인해야 합니다.',
     officialUrl: 'https://www.law.go.kr/법령/약관의규제에관한법률/제6조',
+    lastVerified: '2026-12-26',
+  },
+  {
+    id: 'ATCA_07',
+    category: 'terms',
+    statuteName: '약관의 규제에 관한 법률',
+    article: '제7조(면책조항의 금지)',
+    plainSummary:
+      '사업자의 고의나 중대한 과실로 생긴 손해에 대해 사업자 책임을 아예 없애거나 부당하게 줄이는 약관은 문제가 될 수 있습니다.',
+    officialUrl: 'https://www.law.go.kr/법령/약관의규제에관한법률/제7조',
     lastVerified: '2026-12-26',
   },
   {
@@ -284,7 +304,9 @@ const PROMPT_ID_HINTS: Readonly<Record<string, string>> = {
   HLPA_06_3: '계약갱신 요구권',
   HLPA_07: '차임·보증금 증감 5% 상한',
   HLPA_10: '임차인에게 불리한 약정 제한(강행규정)',
+  CIVIL_623: '임대인의 주택·기본 시설·옵션 노후 유지 및 수선 의무',
   ATCA_06: '불공정 약관·예상 어려운 자동 전환',
+  ATCA_07: '사업자 고의·중과실 손해배상 책임 전면 면책 금지',
   ATCA_08: '과도한 위약금·손해배상 예정',
   ATCA_09: '계약 해지·해제 권리 부당 제한',
 };

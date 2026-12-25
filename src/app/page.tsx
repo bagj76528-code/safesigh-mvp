@@ -34,6 +34,9 @@ import {
 } from '@/lib/mockSamples';
 import { runRuleEngine } from '@/lib/ruleEngine';
 import {
+  hasSessionInterestClicked,
+  recordInterestClick,
+  subscribeInterestClicked,
   trackFeedbackClick,
   trackFunnelEvent,
   trackRateLimited,
@@ -168,6 +171,11 @@ export default function PlaynHomePage() {
   const hasSampleQuery = useSyncExternalStore(
     subscribeNoop,
     getHasSampleQuerySnapshot,
+    getServerHasSampleQuerySnapshot,
+  );
+  const interestClicked = useSyncExternalStore(
+    subscribeInterestClicked,
+    hasSessionInterestClicked,
     getServerHasSampleQuerySnapshot,
   );
 
@@ -661,6 +669,13 @@ export default function PlaynHomePage() {
     COPY.inputCard.loadingSteps[loadingStepIndex] ??
     COPY.inputCard.loadingSteps[0];
 
+  const handleInterestClick = useCallback(() => {
+    recordInterestClick({
+      mode: 'standard',
+      source: resultSource,
+    });
+  }, [resultSource]);
+
   const handleEntryStart = useCallback(() => {
     setEntryDismissed(true);
   }, []);
@@ -939,7 +954,7 @@ export default function PlaynHomePage() {
                   />
                   <span className="text-sm font-semibold text-slate-900">
                     {isSampleLoading
-                      ? '모의 계약서 조항을 정리하고 있습니다...'
+                      ? '모의 계약서 조항을 꼼꼼히 확인하고 있어요 (보통 5~10초 정도 걸려요)'
                       : currentLoadingMessage}
                   </span>
                 </div>
@@ -948,7 +963,11 @@ export default function PlaynHomePage() {
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
                     좌측 입력창 내용은 그대로 유지된 채로 확인 중이에요.
                   </p>
-                ) : null}
+                ) : (
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                    보통 5~10초 정도 걸려요. 화면을 닫지 말고 잠시만 기다려 주세요.
+                  </p>
+                )}
 
                 {ruleScanSummary ? (
                   <div className="mt-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#1E3A5F]">
@@ -1004,6 +1023,8 @@ export default function PlaynHomePage() {
                 <ResultReport
                   result={result}
                   isSample={isSample}
+                  interestClicked={interestClicked}
+                  onInterestClick={handleInterestClick}
                   onNotify={showToast}
                   onScriptCopy={() =>
                     trackFunnelEvent('funnel_script_copy', {
