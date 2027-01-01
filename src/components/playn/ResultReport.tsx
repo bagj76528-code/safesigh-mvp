@@ -3,8 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, FileText, Pencil, RotateCcw, Share2 } from 'lucide-react';
 import { BRAND } from '@/config/brand';
-import type { ContractAnalysisResult, OverallStatus } from '@/types/contract';
-import { COPY } from '@/lib/i18n';
+import type {
+  ContractAnalysisResult,
+  OverallStatus,
+  UiLang,
+} from '@/types/contract';
+import { getCopy } from '@/lib/i18n';
 import { copyTextWithFallback } from '@/lib/clipboard';
 import { BrandLogo } from '@/components/BrandLogo';
 import { ClauseCard } from './ClauseCard';
@@ -34,6 +38,7 @@ const OVERALL_STYLE_MAP: Record<OverallStatus, OverallDocumentStyle> = {
 };
 
 export interface ResultReportProps {
+  lang?: UiLang;
   result: ContractAnalysisResult;
   isSample: boolean;
   interestClicked?: boolean;
@@ -45,6 +50,7 @@ export interface ResultReportProps {
 }
 
 export function ResultReport({
+  lang = 'ko',
   result,
   isSample,
   interestClicked = false,
@@ -54,7 +60,8 @@ export function ResultReport({
   onNewAnalysis,
   onEditAndReanalyze,
 }: ResultReportProps) {
-  const copy = COPY.report;
+  const isEn = lang === 'en';
+  const copy = getCopy(lang).report;
   const [allCopied, setAllCopied] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const copyAllTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -73,7 +80,9 @@ export function ResultReport({
 
   const questionEntries = result.clauses
     .map((clause, index) => ({
-      title: clause.clauseTitle?.trim() || `확인 항목 ${index + 1}`,
+      title:
+        clause.clauseTitle?.trim() ||
+        (isEn ? `Item ${index + 1}` : `확인 항목 ${index + 1}`),
       message: clause.questionScript?.trim() || '',
     }))
     .filter((item) => item.message.length > 0);
@@ -149,7 +158,7 @@ export function ResultReport({
     return (
       <section
         aria-label={copy.guideSectionLabel}
-        className="space-y-4 break-keep"
+        className={`space-y-4 ${isEn ? 'break-normal' : 'break-keep'}`}
       >
         <div className="rounded-2xl border border-slate-200/85 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-6">
           {isSample ? (
@@ -203,11 +212,18 @@ export function ResultReport({
   const needCheckPct = totalCount > 0 ? (needCheckCount / totalCount) * 100 : 0;
   const referencePct = totalCount > 0 ? (referenceCount / totalCount) * 100 : 0;
 
-  const frameworkLabel =
-    result.appliedJurisdictionLabel?.trim() || '대한민국 법령 참고 기준';
+  const frameworkLabel = isEn
+    ? result.appliedJurisdictionLabel &&
+      result.appliedJurisdictionLabel !== '대한민국 법령 참고 기준'
+      ? result.appliedJurisdictionLabel
+      : 'South Korean Law Reference'
+    : result.appliedJurisdictionLabel?.trim() || '대한민국 법령 참고 기준';
 
   return (
-    <section aria-label={copy.sectionLabel} className="space-y-6 break-keep">
+    <section
+      aria-label={copy.sectionLabel}
+      className={`space-y-6 ${isEn ? 'break-normal' : 'break-keep'}`}
+    >
       {/* 상단 종합 요약 카드 */}
       <div
         className={`rounded-2xl border p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] sm:p-6 ${bannerStyle.cardClass}`}
@@ -247,7 +263,11 @@ export function ResultReport({
 
         <div
           role="img"
-          aria-label={`확인 필요 ${needCheckCount}건, 참고 ${referenceCount}건`}
+          aria-label={
+            isEn
+              ? `${needCheckCount} check needed, ${referenceCount} reference`
+              : `확인 필요 ${needCheckCount}건, 참고 ${referenceCount}건`
+          }
           className="mt-5 flex h-2 w-full overflow-hidden rounded-full bg-slate-200/70"
         >
           {needCheckCount > 0 ? (
@@ -271,14 +291,20 @@ export function ResultReport({
                 aria-hidden="true"
                 className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#DC2626]"
               />
-              <span>확인 필요 {needCheckCount}건</span>
+              <span>
+                {isEn
+                  ? `Check Needed: ${needCheckCount}`
+                  : `확인 필요 ${needCheckCount}건`}
+              </span>
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-md bg-white px-2.5 py-1 font-semibold tabular-nums text-slate-700 ring-1 ring-slate-200/80">
               <span
                 aria-hidden="true"
                 className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
               />
-              <span>참고 {referenceCount}건</span>
+              <span>
+                {isEn ? `Reference: ${referenceCount}` : `참고 ${referenceCount}건`}
+              </span>
             </span>
             <span className="tabular-nums text-slate-600">
               {copy.clausesSortMeta(result.clauses.length)}
@@ -321,6 +347,7 @@ export function ResultReport({
             {result.clauses.map((clause, idx) => (
               <ClauseCard
                 key={clause.id}
+                lang={lang}
                 clause={clause}
                 index={idx}
                 onNotify={onNotify}

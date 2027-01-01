@@ -1,9 +1,10 @@
 import {
   MOCK_CONTRACTS,
+  MOCK_CONTRACTS_EN,
   getMockContractFullText,
 } from '@/data/mockContracts';
 import { redactPii } from '@/lib/redactPii';
-import type { ContractCategory } from '@/types/contract';
+import type { ContractCategory, UiLang } from '@/types/contract';
 
 export type SampleKey = 'labor' | 'lease' | 'freelance' | 'terms';
 
@@ -80,22 +81,93 @@ export const MOCK_CONTRACT_SAMPLES: readonly MockContractSample[] = [
   },
 ] as const;
 
+export const MOCK_CONTRACT_SAMPLES_EN: readonly MockContractSample[] = [
+  {
+    key: 'labor',
+    category: 'LABOR',
+    code: '01',
+    label: 'Part-Time / Labor',
+    audienceTag: 'First job · Part-time shift',
+    description: 'Delayed payday · Bundled overtime · Wage deductions & resignation',
+    text: `Standard Part-Time Employment Contract (Mock)
+
+Article 1 (Workplace & Duties) The workplace is the main store branch, and duties cover customer service and general store upkeep.
+Article 2 (Work Hours & Breaks) The employee works 5 days per week, 6 hours per day, with a 30-minute break granted during work hours for every 4 hours worked.
+Article 3 (Wage Payment) The hourly wage is KRW 11,000, closed at the end of each month and transferred on the 5th of the following month to the employee's own bank account. However, if store settlement is delayed, payday may be postponed by up to 10 days.
+Article 4 (Overtime & Damage Deductions) Overtime and night work requested for store reasons are deemed included in the base hourly wage with no separate allowance paid, and any POS register shortage or property damage will be deducted in full from wages without prior consent.
+Article 5 (Resignation & Non-Compete) If the employee resigns without 30 days' prior notice, the final month's wages are forfeited as a penalty, and working at any business in the same industry is prohibited for 2 years after leaving.`,
+  },
+  {
+    key: 'lease',
+    category: 'LEASE',
+    code: '02',
+    label: 'Studio / Lease',
+    audienceTag: 'First apartment · Lease terms',
+    description: 'Early move-out · Repair cost shifting · Landlord entry clause',
+    text: `Residential Studio Lease Agreement (Mock)
+
+Article 1 (Lease Term) The lease term runs from March 1, 2026 to February 28, 2027 (1 year).
+Article 2 (Deposit & Monthly Rent) The security deposit is KRW 10,000,000, and monthly rent of KRW 550,000 is transferred on the 25th of each month to the landlord's designated account.
+Article 3 (Early Move-Out) If the tenant moves out before the lease term expires, the tenant must notify the landlord 1 month in advance and cover brokerage fees until a new tenant moves in.
+Article 4 (Repairs & Restoration) All repair costs after move-in due to malfunction or aging of the boiler, air conditioner, water leaks, and any other fixtures shall be paid in full by the tenant regardless of cause.
+Article 5 (Landlord Entry) The landlord may enter the unit at any time without prior consent or notice to inspect facilities or show the room to prospective tenants.`,
+  },
+  {
+    key: 'freelance',
+    category: 'FREELANCE',
+    code: '03',
+    label: 'Freelance',
+    audienceTag: 'First gig · Design / Dev',
+    description: 'Revision scope · Balance payment timing · IP ownership transfer',
+    text: `Freelance Design & Development Services Agreement (Mock)
+
+Article 1 (Scope & Period) The contractor shall complete and deliver the website renewal design and publishing requested by the client from May 1, 2026 to June 30, 2026.
+Article 2 (Fee) The total project fee is KRW 3,000,000 (VAT excluded), with a 30% upfront deposit paid upon signing.
+Article 3 (Review & Revisions) The client will send review feedback within 7 business days after delivery, and up to 2 rounds of revisions within the original scope are provided free of charge. However, additional revisions may be requested without limit at the client's discretion.
+Article 4 (Balance Payment) The remaining 70% balance is paid within 90 days after the client receives payment from its end client. If the project is canceled mid-way for the client's reasons, the agreement terminates without paying for work already completed.
+Article 5 (Intellectual Property) All deliverables, drafts, source files, and pre-existing tools or code created or used in this project belong exclusively to the client upon creation, regardless of whether full payment has been made.`,
+  },
+  {
+    key: 'terms',
+    category: 'GENERAL',
+    code: '04',
+    label: 'Terms & SaaS',
+    audienceTag: 'Subscriptions · Service terms',
+    description: 'Auto-renewal cancellation · User content rights · Broad disclaimer',
+    text: `Service Terms of Use & Confidentiality Notice (Mock)
+
+Article 1 (Purpose) These terms define the conditions of use and rights and obligations between the company and users for the cloud document service.
+Article 2 (Account Management) Users are responsible for securing their own account credentials and may not transfer or lend accounts to third parties.
+Article 3 (Subscription & Cancellation) Paid plans auto-renew annually on the same terms. To stop renewal, users must mail a written cancellation request via registered post at least 60 days before the renewal date.
+Article 4 (Use of User Content) The company receives a perpetual, royalty-free right to copy, process, train AI models on, and commercially sell to third parties all files and data uploaded by users.
+Article 5 (Liability Disclaimer & Changes) The company assumes zero liability (KRW 0 cap) for any damages caused by service outages or data breaches and may unilaterally revise these terms without prior notice.`,
+  },
+] as const;
+
 export const SENIOR_SAMPLE_CONTRACT = `부동산(원룸) 임대차 계약서
 
 제1조 (보증금 반환) 임대인은 임차인의 퇴실 후 새로운 세입자가 구해진 시점에 보증금을 반환한다.
 제2조 (수리 및 원상복구) 퇴실 시 도배, 장판, 벽지 변색 등 모든 생활 흔적에 대한 수리비는 임차인이 전액 부담하며 보증금에서 공제한다.
 제3조 (중도 해지) 임차인이 계약 기간 중 이사할 경우, 남은 기간의 월세 전액과 중개수수료를 위약금으로 지급한다.`;
 
+export const SENIOR_SAMPLE_CONTRACT_EN = `Studio Apartment Lease Agreement (Mock)
+
+Article 1 (Deposit Return) The landlord returns the security deposit only after a new tenant moves in following move-out.
+Article 2 (Repairs & Restoration) Upon move-out, the tenant pays in full for all normal signs of wear, including wallpaper discoloration and flooring, deducted from the deposit.
+Article 3 (Early Termination) If the tenant moves out during the lease term, the tenant must pay all remaining months of rent plus the brokerage fee as a penalty.`;
+
 function normalizeSampleText(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim();
 }
 
 const BUILTIN_SAMPLE_TEXT_SET = new Set<string>([
-  ...MOCK_CONTRACT_SAMPLES.flatMap((sample) => [
-    normalizeSampleText(sample.text),
-    normalizeSampleText(redactPii(sample.text).sanitizedText),
-  ]),
-  ...MOCK_CONTRACTS.flatMap((mock) => {
+  ...[...MOCK_CONTRACT_SAMPLES, ...MOCK_CONTRACT_SAMPLES_EN].flatMap(
+    (sample) => [
+      normalizeSampleText(sample.text),
+      normalizeSampleText(redactPii(sample.text).sanitizedText),
+    ],
+  ),
+  ...[...MOCK_CONTRACTS, ...MOCK_CONTRACTS_EN].flatMap((mock) => {
     const fullText = getMockContractFullText(mock);
     return [
       normalizeSampleText(fullText),
@@ -104,6 +176,8 @@ const BUILTIN_SAMPLE_TEXT_SET = new Set<string>([
   }),
   normalizeSampleText(SENIOR_SAMPLE_CONTRACT),
   normalizeSampleText(redactPii(SENIOR_SAMPLE_CONTRACT).sanitizedText),
+  normalizeSampleText(SENIOR_SAMPLE_CONTRACT_EN),
+  normalizeSampleText(redactPii(SENIOR_SAMPLE_CONTRACT_EN).sanitizedText),
 ]);
 
 export function isBuiltInMockSampleText(rawText: string): boolean {
@@ -112,17 +186,32 @@ export function isBuiltInMockSampleText(rawText: string): boolean {
   return BUILTIN_SAMPLE_TEXT_SET.has(normalized);
 }
 
-export function findSampleByKey(rawKey: string | null): MockContractSample | null {
-  if (!rawKey) return null;
-  const normalized = rawKey.trim().toLowerCase();
-  return MOCK_CONTRACT_SAMPLES.find((item) => item.key === normalized) ?? null;
+export function getMockContractSamples(
+  lang: UiLang = 'ko',
+): readonly MockContractSample[] {
+  return lang === 'en' ? MOCK_CONTRACT_SAMPLES_EN : MOCK_CONTRACT_SAMPLES;
 }
 
-export function getSampleByKey(key: SampleKey): MockContractSample {
-  return (
-    MOCK_CONTRACT_SAMPLES.find((item) => item.key === key) ??
-    MOCK_CONTRACT_SAMPLES[0]
-  );
+export function getSeniorSampleContract(lang: UiLang = 'ko'): string {
+  return lang === 'en' ? SENIOR_SAMPLE_CONTRACT_EN : SENIOR_SAMPLE_CONTRACT;
+}
+
+export function findSampleByKey(
+  rawKey: string | null,
+  lang: UiLang = 'ko',
+): MockContractSample | null {
+  if (!rawKey) return null;
+  const normalized = rawKey.trim().toLowerCase();
+  const list = getMockContractSamples(lang);
+  return list.find((item) => item.key === normalized) ?? null;
+}
+
+export function getSampleByKey(
+  key: SampleKey,
+  lang: UiLang = 'ko',
+): MockContractSample {
+  const list = getMockContractSamples(lang);
+  return list.find((item) => item.key === key) ?? list[0];
 }
 
 export function categoryToSampleKey(category: ContractCategory): SampleKey {

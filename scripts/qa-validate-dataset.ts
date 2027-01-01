@@ -5,6 +5,7 @@ import {
   LAW_WHITELIST_MAP,
   filterVerifiedLawIds,
 } from '../src/data/lawWhitelist';
+import { isBuiltInMockSampleText, getMockContractSamples } from '../src/lib/mockSamples';
 import { validateAndNormalizeAnalysis } from '../src/lib/validateAnalysis';
 import type { QaCaseCategory, QaContractCase } from './qa-types';
 
@@ -223,6 +224,58 @@ export function runEdgeCaseTests(): void {
         assert.ok(fallbackScript.trim().length > 0);
         assert.match(fallbackScript, /[가-힣]/);
         assert.match(fallbackScript, /(있을까요\?|여쭙니다|주세요)/);
+      },
+    },
+    {
+      name: 'Edge Case 6 — English mode forbidden-word sanitization & mock allowlist',
+      fn: () => {
+        const enSamples = getMockContractSamples('en');
+        assert.strictEqual(enSamples.length, 4);
+        for (const sample of enSamples) {
+          assert.strictEqual(
+            isBuiltInMockSampleText(sample.text),
+            true,
+            `English mock sample ${sample.key} must be allowed by isBuiltInMockSampleText`,
+          );
+        }
+
+        const enResult = validateAndNormalizeAnalysis(
+          {
+            status: 'OK',
+            summary:
+              'This toxic clause is illegal and void, a dangerous legal judgment.',
+            clauses: [
+              {
+                badge: '확인 필요',
+                clauseTitle: 'Illegal toxic clause check',
+                quote: 'Article 4: Fine deducted automatically.',
+                reasonPlain: 'This is unlawful and void.',
+                lawIds: ['LSA_20', 'FAKE_EN_99'],
+                confidence: '높음',
+                questionScript: '',
+              },
+            ],
+          },
+          'default',
+          0,
+          'en',
+        );
+
+        assert.ok(enResult !== null);
+        assert.strictEqual(enResult.documentLanguage, 'en');
+        assert.strictEqual(
+          enResult.appliedJurisdictionLabel,
+          'South Korean Law Reference',
+        );
+        assert.deepStrictEqual(enResult.clauses[0].lawIds, ['LSA_20']);
+        assert.doesNotMatch(
+          `${enResult.summary} ${enResult.clauses[0].clauseTitle} ${enResult.clauses[0].reasonPlain}`,
+          /\b(?:illegal|unlawful|void|dangerous|toxic clause|legal judgment)\b/i,
+        );
+        assert.match(
+          enResult.clauses[0].questionScript,
+          /Just to double-check/i,
+        );
       },
     },
   ];

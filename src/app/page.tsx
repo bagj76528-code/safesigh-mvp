@@ -18,17 +18,24 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
-import { ALLOW_REAL_CONTRACT_UPLOAD, BRAND } from '@/config/brand';
+import {
+  ALLOW_REAL_CONTRACT_UPLOAD,
+  BRAND,
+  FEEDBACK_FORM_URLS,
+} from '@/config/brand';
 import type {
   AnalyzeRequest,
   ContractAnalysisResult,
   ContractCategory,
+  UiLang,
 } from '@/types/contract';
-import { COPY } from '@/lib/i18n';
+import { getCopy } from '@/lib/i18n';
+import { useUiLang, withLangHref } from '@/lib/langStore';
 import {
-  MOCK_CONTRACT_SAMPLES,
   categoryToSampleKey,
   findSampleByKey,
+  getMockContractSamples,
+  getSampleByKey,
   type MockContractSample,
   type SampleKey,
 } from '@/lib/mockSamples';
@@ -48,6 +55,7 @@ import { resizeImageToBase64 } from '@/utils/imageResize';
 import { BrandLogo } from '@/components/BrandLogo';
 import { LegalModal, type LegalModalTab } from '@/components/LegalModal';
 import { EditorialEntryScreen } from '@/components/playn/EditorialEntryScreen';
+import { LanguageToggle } from '@/components/playn/LanguageToggle';
 import { MockDrillSection } from '@/components/playn/MockDrillSection';
 import {
   CategoryTabs,
@@ -67,8 +75,6 @@ import { Toast, type ToastState } from '@/components/playn/Toast';
 type AnalysisPhase = 'idle' | 'loading' | 'success' | 'error';
 
 const CATEGORY_PANEL_ID = 'playn-input-panel';
-const BETA_FEEDBACK_FORM_URL =
-  'https://docs.google.com/forms/d/e/1FAIpQLSf6dJ4k-k0HmdD7fGdGfAWWzd-FC-sNRhGMToJs11VtnjrAjg/viewform';
 
 function subscribeNoop(): () => void {
   return () => {};
@@ -127,7 +133,16 @@ function extractRateLimitScope(data: unknown): AnalyticsLimitScope {
   return 'minute';
 }
 
-function getFriendlyRateLimitMessage(scope: AnalyticsLimitScope): string {
+function getFriendlyRateLimitMessage(
+  scope: AnalyticsLimitScope,
+  lang: UiLang = 'ko',
+): string {
+  if (lang === 'en') {
+    if (scope === 'daily') {
+      return "You have reached today's free demo limit (5 checks). Please try again tomorrow.";
+    }
+    return 'Too many requests. Please wait a moment and try again.';
+  }
   if (scope === 'daily') {
     return '오늘 무료 체험 한도(5회)를 모두 사용했습니다. 내일 다시 이용해 주세요.';
   }
@@ -168,6 +183,12 @@ interface HandleAnalyzeOptions {
 }
 
 export default function PlaynHomePage() {
+  const [lang, setLang] = useUiLang();
+  const isEn = lang === 'en';
+  const copy = getCopy(lang);
+  const activeSamples = getMockContractSamples(lang);
+  const feedbackFormUrl = FEEDBACK_FORM_URLS[lang];
+
   const hasSampleQuery = useSyncExternalStore(
     subscribeNoop,
     getHasSampleQuerySnapshot,
@@ -230,6 +251,16 @@ export default function PlaynHomePage() {
   const inFlightRef = useRef(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastIdRef = useRef(0);
+
+  const handleLangChange = useCallback(
+    (next: UiLang) => {
+      setLang(next);
+      if (activeSampleId !== null) {
+        setContractText(getSampleByKey(activeSampleId, next).text);
+      }
+    },
+    [activeSampleId, setLang],
+  );
 
   const handleContractTextChange = useCallback((nextText: string) => {
     setContractText(nextText);
@@ -338,7 +369,9 @@ export default function PlaynHomePage() {
   // URL 쿼리 파라미터(?sample=labor|lease|freelance|terms) 진입 시 모의 계약서 자동 로드
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const matchedSample = findSampleByKey(params.get('sample'));
+    const paramLang: UiLang =
+      params.get('lang')?.trim().toLowerCase() === 'en' ? 'en' : 'ko';
+    const matchedSample = findSampleByKey(params.get('sample'), paramLang);
     if (!matchedSample) return;
 
     const timer = setTimeout(() => {
@@ -385,13 +418,16 @@ export default function PlaynHomePage() {
     });
   };
 
-  const handleSelectMockDrill = useCallback((mock: MockContractDrill) => {
-    setCategory(mock.category);
-    trackFunnelEvent('funnel_sample_select', {
-      mode: 'standard',
-      source: 'mock',
-    });
-  }, []);
+  const handleSelectMockDrill = useCallback(
+    (mock: MockContractDrill) => {
+      setCategory(mock.category);
+      trackFunnelEvent('funnel_sample_select', {
+        mode: 'standard',
+        source: 'mock',
+      });
+    },
+    [setCategory],
+  );
 
   const handleViewMockPlaynCheck = useCallback(
     (mock: MockContractDrill, mockResult: ContractAnalysisResult) => {
@@ -413,7 +449,7 @@ export default function PlaynHomePage() {
         duration_ms: Math.max(1, Math.round(performance.now() - startedAt)),
       });
     },
-    [],
+    [setCategory],
   );
 
   const handleTxtFileLoad = useCallback(
@@ -423,9 +459,9 @@ export default function PlaynHomePage() {
       setLoadedTextFileName(fileName);
       setInputMode('text');
       setErrorMessage(null);
-      showToast(COPY.inputCard.txtLoadedToast(fileName, piiCount), 'success');
+      showToast(copy.inputCard.txtLoadedToast(fileName, piiCount), 'success');
     },
-    [showToast],
+    [copy.inputCard, setInputMode, showToast],
   );
 
   const handleClearLoadedTextFile = useCallback(() => {
@@ -475,6 +511,7 @@ export default function PlaynHomePage() {
     try {
       const payload: AnalyzeRequest = {
         category: effectiveCategory,
+        uiLang: lang,
         isMockSample: isSampleRun,
       };
 
@@ -497,7 +534,7 @@ export default function PlaynHomePage() {
       } else if (inputMode === 'image') {
         setRuleScanSummary(null);
         if (!imageFile) {
-          throw new Error(COPY.inputCard.errors.missingFile);
+          throw new Error(copy.inputCard.errors.missingFile);
         }
         if (isPdfFile(imageFile)) {
           const pdfBase64 = await readFileAsBase64(imageFile);
@@ -510,7 +547,9 @@ export default function PlaynHomePage() {
         }
       } else {
         throw new Error(
-          '전송 전 가림 미리보기 단계를 거쳐 분석을 요청해 주세요.',
+          isEn
+            ? 'Please review the pre-send masking preview before checking.'
+            : '전송 전 가림 미리보기 단계를 거쳐 분석을 요청해 주세요.',
         );
       }
 
@@ -522,7 +561,7 @@ export default function PlaynHomePage() {
           body: JSON.stringify(payload),
         });
       } catch {
-        setErrorMessage(COPY.inputCard.errors.network);
+        setErrorMessage(copy.inputCard.errors.network);
         setPhase('error');
         return;
       }
@@ -531,7 +570,7 @@ export default function PlaynHomePage() {
       try {
         parsedBody = await response.json();
       } catch {
-        setErrorMessage(COPY.inputCard.errors.network);
+        setErrorMessage(copy.inputCard.errors.network);
         setPhase('error');
         return;
       }
@@ -541,18 +580,20 @@ export default function PlaynHomePage() {
           const limitScope = extractRateLimitScope(parsedBody);
           trackRateLimited(limitScope);
           const apiError = extractApiError(parsedBody);
-          setErrorMessage(apiError ?? getFriendlyRateLimitMessage(limitScope));
+          setErrorMessage(
+            apiError ?? getFriendlyRateLimitMessage(limitScope, lang),
+          );
           setPhase('error');
           return;
         }
         const apiError = extractApiError(parsedBody);
-        setErrorMessage(apiError ?? COPY.inputCard.errors.network);
+        setErrorMessage(apiError ?? copy.inputCard.errors.network);
         setPhase('error');
         return;
       }
 
       if (!isContractAnalysisResult(parsedBody)) {
-        setErrorMessage(COPY.inputCard.errors.network);
+        setErrorMessage(copy.inputCard.errors.network);
         setPhase('error');
         return;
       }
@@ -572,7 +613,7 @@ export default function PlaynHomePage() {
       const message =
         err instanceof Error && err.message.trim().length > 0
           ? err.message
-          : COPY.inputCard.errors.network;
+          : copy.inputCard.errors.network;
       setErrorMessage(message);
       setPhase('error');
     } finally {
@@ -651,7 +692,7 @@ export default function PlaynHomePage() {
     setIsMaskPreviewOpen(false);
     setInputResetSeq((prev) => prev + 1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  }, [setIsCrossBorderAgreed, setIsMaskPreviewOpen, setIsPrivacyAgreed]);
 
   const handleEditAndReanalyze = useCallback(() => {
     setResult(null);
@@ -666,8 +707,8 @@ export default function PlaynHomePage() {
   }, []);
 
   const currentLoadingMessage =
-    COPY.inputCard.loadingSteps[loadingStepIndex] ??
-    COPY.inputCard.loadingSteps[0];
+    copy.inputCard.loadingSteps[loadingStepIndex] ??
+    copy.inputCard.loadingSteps[0];
 
   const handleInterestClick = useCallback(() => {
     recordInterestClick({
@@ -683,17 +724,19 @@ export default function PlaynHomePage() {
   const handleEntryTrySample = useCallback(() => {
     setEntryDismissed(true);
     setSampleModal({ isOpen: true, sampleKey: 'labor' });
-  }, []);
+  }, [setSampleModal]);
 
   return (
     <div
-      data-ui-lang="ko"
-      className="flex min-h-screen flex-col bg-white font-sans text-slate-900 break-keep"
+      data-ui-lang={lang}
+      className={`flex min-h-screen flex-col bg-white font-sans text-slate-900 ${isEn ? 'break-normal' : 'break-keep'}`}
     >
       {/* 에디토리얼 입구 화면 (?sample=... 접속 시 자동 건너뜀) */}
       <AnimatePresence>
         {showEntryScreen ? (
           <EditorialEntryScreen
+            lang={lang}
+            onLangChange={handleLangChange}
             onStart={handleEntryStart}
             onTrySample={handleEntryTrySample}
           />
@@ -708,29 +751,45 @@ export default function PlaynHomePage() {
         >
           <span className="inline-flex items-center gap-1.5">
             <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
-            <span>{COPY.inputCard.realUploadWarningBanner}</span>
+            <span>{copy.inputCard.realUploadWarningBanner}</span>
           </span>
         </div>
       ) : null}
 
       {/* 상단 고정 헤더 */}
       <header className="sticky top-0 z-20 min-h-14 border-b border-slate-200/75 bg-white/95 shadow-[0_1px_2px_rgba(15,23,42,0.02)] backdrop-blur-xs">
-        <div className="mx-auto flex min-h-14 w-full max-w-6xl items-center justify-between px-5 sm:px-8">
+        <div className="mx-auto flex min-h-14 w-full max-w-6xl items-center justify-between gap-2 px-5 sm:px-8">
           <button
             type="button"
             onClick={handleNewAnalysis}
-            aria-label={`${BRAND.brandName} 홈으로 초기화`}
+            aria-label={isEn ? `${BRAND.brandName} reset to home` : `${BRAND.brandName} 홈으로 초기화`}
             className="inline-flex min-h-[44px] items-center rounded-lg px-1.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2"
           >
-            <BrandLogo variant="compact" />
+            <BrandLogo variant="compact" lang={lang} />
           </button>
 
-          <nav aria-label="보조 메뉴" className="flex items-center gap-2.5">
+          <nav
+            aria-label={isEn ? 'Utility menu' : '보조 메뉴'}
+            className="flex flex-wrap items-center justify-end gap-2"
+          >
+            <LanguageToggle lang={lang} onChange={handleLangChange} />
+            {isEn ? (
+              <a
+                href={FEEDBACK_FORM_URLS.en}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackFeedbackClick('header_en')}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[#1E3A5F]/25 bg-[#F0F4F9] px-2.5 py-1.5 text-xs font-semibold text-[#1E3A5F] transition-colors hover:border-[#1E3A5F] hover:bg-[#1E3A5F] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+              >
+                <span>{copy.footer.feedbackLink}</span>
+                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </a>
+            ) : null}
             <Link
-              href="/senior"
-              className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-200/90 bg-[#F8FAFC] px-3 py-2 text-xs font-semibold text-[#1E3A5F] transition-colors hover:border-[#1E3A5F]/40 hover:bg-[#F0F4F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 sm:min-h-[38px]"
+              href={withLangHref('/senior', lang)}
+              className="inline-flex min-h-[38px] items-center rounded-lg border border-slate-200/90 bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#1E3A5F] transition-colors hover:border-[#1E3A5F]/40 hover:bg-[#F0F4F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2"
             >
-              {BRAND.easyReadName}
+              {isEn ? BRAND.easyReadShortNameEn : BRAND.easyReadName}
             </Link>
           </nav>
         </div>
@@ -739,6 +798,7 @@ export default function PlaynHomePage() {
       {/* 메인 영역: 상단 모의 계약서 실습 3종 + 2단 레이아웃 */}
       <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8 sm:px-8 sm:py-11">
         <MockDrillSection
+          lang={lang}
           onSelectMock={handleSelectMockDrill}
           onViewPlaynCheck={handleViewMockPlaynCheck}
         />
@@ -747,12 +807,12 @@ export default function PlaynHomePage() {
           {/* 좌측: 모의 체험 & 계약서 입력 영역 */}
           <section
             ref={inputSectionRef}
-            aria-label={COPY.inputCard.sectionLabel}
+            aria-label={copy.inputCard.sectionLabel}
             className="scroll-mt-20 lg:sticky lg:top-20 lg:col-span-5"
           >
             <div className="flex items-center justify-between gap-3">
               <h1 className="text-balance text-base font-bold tracking-tight text-slate-900">
-                {COPY.inputCard.sectionLabel}
+                {copy.inputCard.sectionLabel}
               </h1>
 
               <button
@@ -761,7 +821,7 @@ export default function PlaynHomePage() {
                 onClick={() => handleSampleExperience()}
                 className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-200/80 bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#1E3A5F] transition-colors hover:border-[#1E3A5F]/40 hover:bg-[#F0F4F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[36px]"
               >
-                {COPY.inputCard.sampleBtn}
+                {copy.inputCard.sampleBtn}
               </button>
             </div>
 
@@ -776,25 +836,25 @@ export default function PlaynHomePage() {
                     />
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-bold text-[#1E3A5F]">
-                        {COPY.inputCard.mockModeBannerTitle}
+                        {copy.inputCard.mockModeBannerTitle}
                       </p>
                       <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                        {COPY.inputCard.mockModeBannerBody}
+                        {copy.inputCard.mockModeBannerBody}
                       </p>
                     </div>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-1.5">
-                    {MOCK_CONTRACT_SAMPLES.map((sample) => (
+                    {activeSamples.map((sample) => (
                       <button
                         key={sample.key}
                         type="button"
                         disabled={isLoading}
                         onClick={() => handleSampleExperience(sample.key)}
-                        className="flex min-h-[40px] items-center justify-between rounded-lg border border-slate-200/90 bg-white px-2.5 py-2 text-left text-xs font-medium text-slate-800 transition-colors hover:border-[#1E3A5F] hover:text-[#1E3A5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-1 disabled:opacity-50"
+                        className="flex min-h-[40px] items-center justify-between gap-2 rounded-lg border border-slate-200/90 bg-white px-2.5 py-2 text-left text-xs font-medium text-slate-800 transition-colors hover:border-[#1E3A5F] hover:text-[#1E3A5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-1 disabled:opacity-50"
                       >
                         <span className="truncate">{sample.label}</span>
-                        <span className="text-[10px] font-medium text-slate-500">
-                          체험
+                        <span className="shrink-0 text-[10px] font-medium text-slate-500">
+                          {copy.inputCard.mockChipAction}
                         </span>
                       </button>
                     ))}
@@ -804,6 +864,7 @@ export default function PlaynHomePage() {
 
               {/* 4종 계약 유형 선택 */}
               <CategoryTabs
+                lang={lang}
                 selected={category}
                 onChange={setCategory}
                 panelId={CATEGORY_PANEL_ID}
@@ -818,6 +879,7 @@ export default function PlaynHomePage() {
               >
                 <InputPanel
                   key={inputResetSeq}
+                  lang={lang}
                   category={category}
                   inputMode={inputMode}
                   onInputModeChange={setInputMode}
@@ -838,10 +900,10 @@ export default function PlaynHomePage() {
               {/* 대한민국 단독 법령 참고 기준 표기 */}
               <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3.5 text-xs">
                 <span className="font-medium text-slate-500">
-                  {COPY.inputCard.jurisdictionLabel}
+                  {copy.inputCard.jurisdictionLabel}
                 </span>
                 <span className="font-medium text-slate-800">
-                  {COPY.inputCard.jurisdictionValue}
+                  {copy.inputCard.jurisdictionValue}
                 </span>
               </div>
 
@@ -863,6 +925,7 @@ export default function PlaynHomePage() {
 
               {/* 분리된 필수 동의 2건 + [안내] 블록 */}
               <ConsentSection
+                lang={lang}
                 isPrivacyAgreed={isPrivacyAgreed}
                 onPrivacyAgreedChange={setIsPrivacyAgreed}
                 isCrossBorderAgreed={isCrossBorderAgreed}
@@ -891,14 +954,14 @@ export default function PlaynHomePage() {
                       </span>
                     </>
                   ) : isLoadedBuiltInSample ? (
-                    <span>불러온 모의 계약서 확인하기</span>
+                    <span>{copy.inputCard.analyzeBtnLoadedMock}</span>
                   ) : !ALLOW_REAL_CONTRACT_UPLOAD ? (
                     <>
                       <Lock
                         className="h-3.5 w-3.5 shrink-0"
                         aria-hidden="true"
                       />
-                      <span>{COPY.inputCard.analyzeBtnMockOnly}</span>
+                      <span>{copy.inputCard.analyzeBtnMockOnly}</span>
                     </>
                   ) : !isAllConsented ? (
                     <>
@@ -906,12 +969,12 @@ export default function PlaynHomePage() {
                         className="h-3.5 w-3.5 shrink-0"
                         aria-hidden="true"
                       />
-                      <span>{COPY.inputCard.analyzeBtnLocked}</span>
+                      <span>{copy.inputCard.analyzeBtnLocked}</span>
                     </>
                   ) : inputMode === 'text' ? (
-                    <span>{COPY.inputCard.analyzeBtnText}</span>
+                    <span>{copy.inputCard.analyzeBtnText}</span>
                   ) : (
-                    <span>{COPY.inputCard.analyzeBtnFile}</span>
+                    <span>{copy.inputCard.analyzeBtnFile}</span>
                   )}
                 </button>
 
@@ -923,12 +986,12 @@ export default function PlaynHomePage() {
                     role="status"
                     className="text-center text-xs font-medium text-amber-700"
                   >
-                    {COPY.inputCard.consentRequiredHint}
+                    {copy.inputCard.consentRequiredHint}
                   </p>
                 ) : null}
 
                 <p className="text-center text-[11px] leading-relaxed text-slate-500">
-                  {COPY.inputCard.analyzeDisclaimer}
+                  {copy.inputCard.analyzeDisclaimer}
                 </p>
 
                 <div aria-live="polite" aria-atomic="true" className="sr-only">
@@ -950,7 +1013,7 @@ export default function PlaynHomePage() {
                 className="rounded-2xl border border-slate-200/80 bg-[#FAF9F7] p-6 shadow-[0_1px_2px_rgba(15,23,42,0.02)] sm:p-8"
               >
                 <div className="mb-6 flex flex-col items-center justify-center border-b border-slate-200/70 pb-6 text-center">
-                  <BrandLogo variant="stacked" />
+                  <BrandLogo variant="stacked" lang={lang} />
                 </div>
 
                 <div className="flex items-center gap-2.5">
@@ -960,18 +1023,18 @@ export default function PlaynHomePage() {
                   />
                   <span className="text-balance text-sm font-semibold text-slate-900">
                     {isSampleLoading
-                      ? '모의 계약서 조항을 꼼꼼히 확인하고 있어요 (보통 5~10초 정도 걸려요)'
+                      ? copy.inputCard.loadingSampleHeadline
                       : currentLoadingMessage}
                   </span>
                 </div>
 
                 {isSampleLoading ? (
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                    좌측 입력창 내용은 그대로 유지된 채로 확인 중이에요.
+                    {copy.inputCard.loadingSampleNote}
                   </p>
                 ) : (
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                    보통 5~10초 정도 걸려요. 화면을 닫지 말고 잠시만 기다려 주세요.
+                    {copy.inputCard.loadingDefaultNote}
                   </p>
                 )}
 
@@ -983,10 +1046,10 @@ export default function PlaynHomePage() {
                     />
                     <span>
                       {ruleScanSummary.flaggedCount > 0
-                        ? COPY.inputCard.ruleEngineFlaggedStatus(
+                        ? copy.inputCard.ruleEngineFlaggedStatus(
                             ruleScanSummary.flaggedCount,
                           )
-                        : COPY.inputCard.ruleEngineCleanStatus(
+                        : copy.inputCard.ruleEngineCleanStatus(
                             ruleScanSummary.totalClauses,
                           )}
                     </span>
@@ -994,7 +1057,7 @@ export default function PlaynHomePage() {
                 ) : null}
 
                 <ul className="mt-5 divide-y divide-slate-200/60">
-                  {COPY.inputCard.loadingSteps.map((step, idx) => {
+                  {copy.inputCard.loadingSteps.map((step, idx) => {
                     const isActive = idx === loadingStepIndex;
                     const isDone = idx < loadingStepIndex;
                     return (
@@ -1027,6 +1090,7 @@ export default function PlaynHomePage() {
             ) : phase === 'success' && result ? (
               <>
                 <ResultReport
+                  lang={lang}
                   result={result}
                   isSample={isSample}
                   interestClicked={interestClicked}
@@ -1043,29 +1107,37 @@ export default function PlaynHomePage() {
                 />
 
                 <aside
-                  aria-label={COPY.feedback.sectionLabel}
+                  aria-label={copy.feedback.sectionLabel}
                   className="border-t border-slate-200/75 pt-7"
                 >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-slate-900">
-                        {COPY.feedback.title}
+                        {copy.feedback.title}
                       </p>
                       <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                        {COPY.feedback.description}
+                        {copy.feedback.description}
                       </p>
                     </div>
 
                     <a
-                      href={BETA_FEEDBACK_FORM_URL}
+                      href={feedbackFormUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={() => trackFeedbackClick('result_banner')}
-                      className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-[#F8FAFC] hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 sm:min-h-[38px] sm:w-auto"
+                      onClick={() =>
+                        trackFeedbackClick(
+                          isEn ? 'result_banner_en' : 'result_banner',
+                        )
+                      }
+                      className={`inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 sm:min-h-[38px] sm:w-auto ${
+                        isEn
+                          ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white hover:bg-[#162C49]'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-[#F8FAFC] hover:text-slate-900'
+                      }`}
                     >
-                      <span>{COPY.feedback.ctaBtn}</span>
+                      <span>{copy.feedback.ctaBtn}</span>
                       <ExternalLink
-                        className="h-3.5 w-3.5 shrink-0 text-slate-500"
+                        className={`h-3.5 w-3.5 shrink-0 ${isEn ? 'text-white/80' : 'text-slate-500'}`}
                         aria-hidden="true"
                       />
                     </a>
@@ -1074,21 +1146,21 @@ export default function PlaynHomePage() {
               </>
             ) : (
               <section
-                aria-label={COPY.hero.stepsLabel}
+                aria-label={copy.hero.stepsLabel}
                 className="rounded-2xl border border-slate-200/75 bg-[#FAF9F7] p-6 shadow-[0_1px_2px_rgba(15,23,42,0.02)] sm:p-7"
               >
                 <p className="text-xs font-semibold tracking-tight text-[#1E3A5F]">
-                  {COPY.hero.eyebrow}
+                  {copy.hero.eyebrow}
                 </p>
                 <h2 className="mt-2 text-balance text-lg font-bold tracking-tight text-slate-950 sm:text-xl">
-                  {COPY.hero.tocTitle}
+                  {copy.hero.tocTitle}
                 </h2>
                 <p className="mt-2.5 text-balance text-sm leading-[1.7] text-slate-600">
-                  {COPY.hero.subtitle}
+                  {copy.hero.subtitle}
                 </p>
 
                 <div className="mt-7 divide-y divide-slate-200/70 border-t border-slate-200/70">
-                  {COPY.hero.steps.map((item) => (
+                  {copy.hero.steps.map((item) => (
                     <div key={item.title} className="py-5">
                       <h3 className="text-balance text-[15px] font-semibold tracking-tight text-slate-900">
                         {item.title}
@@ -1105,18 +1177,19 @@ export default function PlaynHomePage() {
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-slate-900">
-                        {BRAND.easyReadName}
+                        {isEn ? BRAND.easyReadNameEn : BRAND.easyReadName}
                       </p>
                       <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                        큰 글씨와 음성 읽어주기로 계약서 핵심을 천천히 확인하고
-                        가족과 공유할 수 있는 전용 화면입니다.
+                        {isEn
+                          ? 'A dedicated large-text and read-aloud screen for reviewing key clauses calmly and sharing with family.'
+                          : '큰 글씨와 음성 읽어주기로 계약서 핵심을 천천히 확인하고 가족과 공유할 수 있는 전용 화면입니다.'}
                       </p>
                     </div>
                     <Link
-                      href="/senior"
+                      href={withLangHref('/senior', lang)}
                       className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-[#F8FAFC] px-4 py-2 text-xs font-semibold text-[#1E3A5F] transition-colors hover:border-[#1E3A5F]/40 hover:bg-[#F0F4F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 sm:min-h-[38px]"
                     >
-                      큰글씨 화면 열기
+                      {isEn ? 'Open Easy-Read' : '큰글씨 화면 열기'}
                     </Link>
                   </div>
                 </div>
@@ -1132,38 +1205,38 @@ export default function PlaynHomePage() {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <div className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
               <BrandLogo variant="mark" className="h-4 w-4" />
-              <span>{BRAND.displayName}</span>
+              <span>{isEn ? BRAND.brandName : BRAND.displayName}</span>
             </div>
             <span aria-hidden="true" className="text-slate-300">
               ·
             </span>
-            <p className="leading-relaxed">{COPY.footer.disclaimer}</p>
+            <p className="leading-relaxed">{copy.footer.disclaimer}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link
-              href="/senior"
+              href={withLangHref('/senior', lang)}
               className="font-medium text-[#1E3A5F] transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
-              {BRAND.easyReadName}
+              {isEn ? BRAND.easyReadShortNameEn : BRAND.easyReadName}
             </Link>
             <span aria-hidden="true" className="text-slate-300">
               ·
             </span>
             <Link
-              href="/about"
+              href={withLangHref('/about', lang)}
               className="text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
-              소개
+              {copy.footer.aboutLink}
             </Link>
             <span aria-hidden="true" className="text-slate-300">
               ·
             </span>
             <Link
-              href="/contact"
+              href={withLangHref('/contact', lang)}
               className="text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
-              문의
+              {copy.footer.contactLink}
             </Link>
             <span aria-hidden="true" className="text-slate-300">
               ·
@@ -1173,28 +1246,28 @@ export default function PlaynHomePage() {
               onClick={() => openLegalModal('disclaimer')}
               className="text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
-              {COPY.footer.disclaimerLink}
+              {copy.footer.disclaimerLink}
             </button>
             <span aria-hidden="true" className="text-slate-300">
               ·
             </span>
             <Link
-              href="/privacy"
+              href={withLangHref('/privacy', lang)}
               className="font-medium text-slate-700 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
-              {COPY.footer.privacyLink}
+              {copy.footer.privacyLink}
             </Link>
             <span aria-hidden="true" className="text-slate-300">
               ·
             </span>
             <a
-              href={BETA_FEEDBACK_FORM_URL}
+              href={feedbackFormUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => trackFeedbackClick('footer')}
-              className="inline-flex items-center gap-1 text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+              onClick={() => trackFeedbackClick(isEn ? 'footer_en' : 'footer')}
+              className="inline-flex items-center gap-1 font-medium text-[#1E3A5F] transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
-              <span>{COPY.footer.feedbackLink}</span>
+              <span>{copy.footer.feedbackLink}</span>
               <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
             </a>
           </div>
@@ -1203,6 +1276,7 @@ export default function PlaynHomePage() {
 
       {/* 모의 계약서 전용 체험 모달 */}
       <SamplePickerModal
+        lang={lang}
         isOpen={sampleModal.isOpen}
         initialSampleKey={sampleModal.sampleKey}
         isLoading={isLoading}
@@ -1212,6 +1286,7 @@ export default function PlaynHomePage() {
 
       {/* 전송 전 가림 미리보기·직접 편집 모달 */}
       <PreSendMaskPreviewModal
+        lang={lang}
         isOpen={isMaskPreviewOpen}
         rawText={contractText}
         isSubmitting={isLoading}
@@ -1221,6 +1296,7 @@ export default function PlaynHomePage() {
 
       {/* 면책 고지 및 개인정보 국외이전 요약 모달 */}
       <LegalModal
+        lang={lang}
         isOpen={legalModal.isOpen}
         initialTab={legalModal.tab}
         onClose={closeLegalModal}

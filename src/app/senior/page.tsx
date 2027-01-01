@@ -38,18 +38,25 @@ import {
   Type,
   Volume2,
 } from 'lucide-react';
-import { ALLOW_REAL_CONTRACT_UPLOAD, BRAND } from '@/config/brand';
-import { resolveVerifiedLaws } from '@/data/lawWhitelist';
+import {
+  ALLOW_REAL_CONTRACT_UPLOAD,
+  BRAND,
+  FEEDBACK_FORM_URLS,
+} from '@/config/brand';
+import { getLawDisplay, resolveVerifiedLaws } from '@/data/lawWhitelist';
 import {
   buildMockAnalysisResult,
   findMockContractById,
 } from '@/data/mockContracts';
 import { BrandLogo } from '@/components/BrandLogo';
 import { ConsentSection } from '@/components/playn/ConsentSection';
+import { LanguageToggle } from '@/components/playn/LanguageToggle';
+import { useUiLang, withLangHref } from '@/lib/langStore';
 import {
   hasSessionInterestClicked,
   recordInterestClick,
   subscribeInterestClicked,
+  trackFeedbackClick,
   trackFunnelEvent,
   type FunnelSource,
 } from '@/lib/analytics';
@@ -68,6 +75,7 @@ import type {
   ClauseCheckCard,
   ContractAnalysisResult,
   OverallStatus,
+  UiLang,
   UnreadableReason,
 } from '@/types/contract';
 
@@ -96,13 +104,19 @@ const CLIENT_TTS_TIMEOUT_MS = 14_000;
 const SLOW_PLAYBACK_RATE = 0.82;
 const NORMAL_PLAYBACK_RATE = 1.0;
 
-const ANALYZING_STEPS = [
+const ANALYZING_STEPS_KO = [
   '1단계: 계약서 글씨를 차근차근 읽고 있어요',
   '2단계: 법령상 확인이 필요한 항목을 찾고 있어요',
   '3단계: 쉬운 말로 알기 쉽게 정리하고 있어요',
 ] as const;
 
-const SENIOR_STATIC_FAQS = [
+const ANALYZING_STEPS_EN = [
+  'Step 1: Reading the contract text carefully',
+  'Step 2: Checking clauses against South Korean statutes',
+  'Step 3: Summarizing everything in plain English',
+] as const;
+
+const SENIOR_STATIC_FAQS_KO = [
   {
     question: '계약서가 여러 장이어도 한 번에 볼 수 있나요?',
     answer:
@@ -124,10 +138,38 @@ const SENIOR_STATIC_FAQS = [
   },
 ] as const;
 
-const CLAUSE_ORDINALS = [
+const SENIOR_STATIC_FAQS_EN = [
+  {
+    question: 'Can I check multiple pages at once?',
+    answer:
+      'Yes, when photo upload is enabled, you can take or pick up to 5 pages at once, rotate any page 90°, or retake just a blurry page.',
+  },
+  {
+    question: 'How does the read-aloud voice work?',
+    answer:
+      'Tap [Read Aloud] at the top of the report or [Listen to This Item] inside any card. Turn on [Slower Voice] above to listen at a calmer pace.',
+  },
+  {
+    question: 'Are uploaded contract photos saved?',
+    answer: `${BRAND.brandName} never stores your photos on its own servers. They are only processed transiently for AI review via Google LLC. ${BRAND.photoPdfMaskingNoticeEn}`,
+  },
+  {
+    question: 'Does a clear check mean it is guaranteed safe to sign?',
+    answer:
+      'No. This is a reference reading helper, not legal advice. Always share important contracts with family or consult a qualified professional before signing.',
+  },
+] as const;
+
+const CLAUSE_ORDINALS_KO = [
   '첫 번째로 확인하실 내용입니다.',
   '두 번째로 확인하실 내용입니다.',
   '세 번째로 확인하실 내용입니다.',
+] as const;
+
+const CLAUSE_ORDINALS_EN = [
+  'First item to check.',
+  'Second item to check.',
+  'Third item to check.',
 ] as const;
 
 interface TrafficLightConfig {
@@ -139,7 +181,7 @@ interface TrafficLightConfig {
   isSafe: boolean;
 }
 
-const TRAFFIC_LIGHT_MAP: Record<OverallStatus, TrafficLightConfig> = {
+const TRAFFIC_LIGHT_MAP_KO: Record<OverallStatus, TrafficLightConfig> = {
   DANGER: {
     boxClass: 'bg-[#FFF0F0]',
     iconClass: 'text-[#B42318]',
@@ -162,6 +204,33 @@ const TRAFFIC_LIGHT_MAP: Record<OverallStatus, TrafficLightConfig> = {
     titleClass: 'text-[#067647]',
     headline: '눈에 띄는 주요 확인 항목이 보이지 않아요',
     speechLead: '눈에 띄는 주요 확인 항목이 보이지 않아요.',
+    isSafe: true,
+  },
+};
+
+const TRAFFIC_LIGHT_MAP_EN: Record<OverallStatus, TrafficLightConfig> = {
+  DANGER: {
+    boxClass: 'bg-[#FFF0F0]',
+    iconClass: 'text-[#B42318]',
+    titleClass: 'text-[#B42318]',
+    headline: 'Wait — check these points before signing',
+    speechLead: 'Hold on. There are important points to check before signing.',
+    isSafe: false,
+  },
+  WARNING: {
+    boxClass: 'bg-[#FFF8E6]',
+    iconClass: 'text-[#92400E]',
+    titleClass: 'text-[#92400E]',
+    headline: 'Double-check a few details before signing',
+    speechLead: 'It is a good idea to ask about a few details before signing.',
+    isSafe: false,
+  },
+  SAFE: {
+    boxClass: 'bg-[#ECFDF3]',
+    iconClass: 'text-[#067647]',
+    titleClass: 'text-[#067647]',
+    headline: 'No major points stood out',
+    speechLead: 'No major points stood out in this contract.',
     isSafe: true,
   },
 };
@@ -364,17 +433,27 @@ function cleanSpeechText(raw: string): string {
     .trim();
 }
 
-function buildFullSpeechScript(result: ContractAnalysisResult): string {
-  const traffic = TRAFFIC_LIGHT_MAP[result.overallStatus];
+function buildFullSpeechScript(
+  result: ContractAnalysisResult,
+  lang: UiLang = 'ko',
+): string {
+  const isEn = lang === 'en';
+  const traffic = (isEn ? TRAFFIC_LIGHT_MAP_EN : TRAFFIC_LIGHT_MAP_KO)[
+    result.overallStatus
+  ];
+  const ordinals = isEn ? CLAUSE_ORDINALS_EN : CLAUSE_ORDINALS_KO;
   const parts: string[] = [
-    '분석이 끝났습니다.',
+    isEn ? 'Your contract check is ready.' : '분석이 끝났습니다.',
     traffic.speechLead,
     result.summary,
   ];
 
   result.clauses.slice(0, 3).forEach((clause, index) => {
     const ordinal =
-      CLAUSE_ORDINALS[index] ?? `${index + 1}번째로 확인하실 내용입니다.`;
+      ordinals[index] ??
+      (isEn
+        ? `Item ${index + 1} to check.`
+        : `${index + 1}번째로 확인하실 내용입니다.`);
     const title = clause.clauseTitle ? `${clause.clauseTitle}. ` : '';
     parts.push(`${ordinal} ${title}${clause.reasonPlain}`);
   });
@@ -382,21 +461,41 @@ function buildFullSpeechScript(result: ContractAnalysisResult): string {
   return cleanSpeechText(parts.join(' '));
 }
 
-function buildClauseSpeechScript(clause: ClauseCheckCard): string {
+function buildClauseSpeechScript(
+  clause: ClauseCheckCard,
+  lang: UiLang = 'ko',
+): string {
+  const isEn = lang === 'en';
   const parts: string[] = [];
   if (clause.clauseTitle) {
     parts.push(clause.clauseTitle);
   }
   parts.push(clause.reasonPlain);
   if (clause.questionScript && clause.questionScript.trim().length > 0) {
-    parts.push(`상대방에게는 이렇게 여쭤보시면 좋아요. ${clause.questionScript}`);
+    parts.push(
+      isEn
+        ? `Here is a polite question you can ask. ${clause.questionScript}`
+        : `상대방에게는 이렇게 여쭤보시면 좋아요. ${clause.questionScript}`,
+    );
   }
   return cleanSpeechText(parts.join('. '));
 }
 
-function selectPreferredKoreanVoice(
+function selectPreferredVoice(
   voices: SpeechSynthesisVoice[],
+  lang: UiLang,
 ): SpeechSynthesisVoice | undefined {
+  if (lang === 'en') {
+    const enVoices = voices.filter((voice) =>
+      voice.lang.toLowerCase().startsWith('en'),
+    );
+    if (enVoices.length === 0) return undefined;
+    const usPreferred = enVoices.find((voice) =>
+      /en-us/i.test(voice.lang) && /google|samantha|jenny|aria/i.test(voice.name),
+    );
+    return usPreferred ?? enVoices[0];
+  }
+
   const koreanVoices = voices.filter((voice) =>
     voice.lang.toLowerCase().startsWith('ko'),
   );
@@ -422,36 +521,53 @@ function selectPreferredKoreanVoice(
 function buildFamilyShareText(
   result: ContractAnalysisResult,
   isSampleRun: boolean,
+  lang: UiLang = 'ko',
 ): string {
-  const traffic = TRAFFIC_LIGHT_MAP[result.overallStatus];
-  const header = isSampleRun
-    ? `[${BRAND.displayName} 모의 계약서 확인 결과]`
-    : `[${BRAND.displayName} 계약서 확인 결과]`;
+  const isEn = lang === 'en';
+  const traffic = (isEn ? TRAFFIC_LIGHT_MAP_EN : TRAFFIC_LIGHT_MAP_KO)[
+    result.overallStatus
+  ];
+  const header = isEn
+    ? isSampleRun
+      ? `[${BRAND.brandName} Mock Contract Check Result]`
+      : `[${BRAND.brandName} Contract Check Result]`
+    : isSampleRun
+      ? `[${BRAND.displayName} 모의 계약서 확인 결과]`
+      : `[${BRAND.displayName} 계약서 확인 결과]`;
 
   const lines: string[] = [
     header,
     traffic.headline,
     '',
-    `요약: ${result.summary}`,
+    isEn ? `Summary: ${result.summary}` : `요약: ${result.summary}`,
   ];
 
   if (result.clauses.length > 0) {
-    lines.push('', '꼭 확인해 볼 내용:');
+    lines.push('', isEn ? 'Key points to check:' : '꼭 확인해 볼 내용:');
     result.clauses.slice(0, 3).forEach((clause, idx) => {
-      const heading = clause.clauseTitle || `확인 항목 ${idx + 1}`;
+      const heading =
+        clause.clauseTitle ||
+        (isEn ? `Item ${idx + 1}` : `확인 항목 ${idx + 1}`);
       lines.push(`${idx + 1}. ${heading}\n- ${clause.reasonPlain}`);
     });
   }
 
   lines.push(
     '',
-    `※ ${BRAND.disclaimerShort}. 중요한 계약은 가족이나 전문가와 함께 확인해 주세요.`,
+    isEn
+      ? `Note: ${BRAND.disclaimerShortEn}. Please review important contracts with family or a professional.`
+      : `※ ${BRAND.disclaimerShort}. 중요한 계약은 가족이나 전문가와 함께 확인해 주세요.`,
   );
   return lines.join('\n');
 }
 
 export default function SeniorPlaynPage() {
   const router = useRouter();
+  const [lang, setLang] = useUiLang();
+  const isEn = lang === 'en';
+  const trafficMap = isEn ? TRAFFIC_LIGHT_MAP_EN : TRAFFIC_LIGHT_MAP_KO;
+  const analyzingSteps = isEn ? ANALYZING_STEPS_EN : ANALYZING_STEPS_KO;
+  const staticFaqs = isEn ? SENIOR_STATIC_FAQS_EN : SENIOR_STATIC_FAQS_KO;
 
   // 하이드레이션 안전 로컬 설정 ([글씨 더 크게], [느리게 듣기])
   const isExtraLarge = useSyncExternalStore(
@@ -551,7 +667,9 @@ export default function SeniorPlaynPage() {
     });
 
     const params = new URLSearchParams(window.location.search);
-    const matchedMock = findMockContractById(params.get('mock'));
+    const paramLang: UiLang =
+      params.get('lang')?.trim().toLowerCase() === 'en' ? 'en' : 'ko';
+    const matchedMock = findMockContractById(params.get('mock'), paramLang);
     if (!matchedMock) return;
 
     const timer = setTimeout(() => {
@@ -564,7 +682,7 @@ export default function SeniorPlaynPage() {
         mode: 'senior',
         source: 'mock',
       });
-      setResult(buildMockAnalysisResult(matchedMock));
+      setResult(buildMockAnalysisResult(matchedMock, paramLang));
       setResultSource('mock');
       setIsSampleRun(true);
       setPhase('result');
@@ -775,7 +893,7 @@ export default function SeniorPlaynPage() {
     clearCachedAudios();
 
     if (target === 'home') {
-      router.push('/');
+      router.push(withLangHref('/', lang));
       return;
     }
     executeResetToIdle();
@@ -1012,6 +1130,7 @@ export default function SeniorPlaynPage() {
             ...payload,
             isMockSample: sampleFlag,
             mode: 'senior',
+            uiLang: lang,
           } satisfies AnalyzeRequest),
           signal: controller.signal,
         });
@@ -1162,7 +1281,7 @@ export default function SeniorPlaynPage() {
         inFlightRef.current = false;
       }
     },
-    [clearCachedAudios],
+    [clearCachedAudios, lang],
   );
 
   const handleAnalyzePhotos = async () => {
@@ -1206,7 +1325,7 @@ export default function SeniorPlaynPage() {
 
   const handleTrySample = () => {
     if (inFlightRef.current || isProcessingPhotos) return;
-    const seniorMock = findMockContractById('senior-telecom');
+    const seniorMock = findMockContractById('senior-telecom', lang);
     if (!seniorMock) return;
 
     const startedAt = performance.now();
@@ -1226,7 +1345,7 @@ export default function SeniorPlaynPage() {
       source: 'mock',
     });
 
-    setResult(buildMockAnalysisResult(seniorMock));
+    setResult(buildMockAnalysisResult(seniorMock, lang));
     setResultSource('mock');
     setIsSampleRun(true);
     setPhase('result');
@@ -1258,13 +1377,14 @@ export default function SeniorPlaynPage() {
       try {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(script);
-        utterance.lang = 'ko-KR';
+        utterance.lang = lang === 'en' ? 'en-US' : 'ko-KR';
         // [느리게 듣기] 켜짐: 0.75 / 꺼짐: 0.9
         utterance.rate = isSlowTtsRef.current ? 0.75 : 0.9;
         utterance.pitch = 1.0;
 
-        const preferredVoice = selectPreferredKoreanVoice(
+        const preferredVoice = selectPreferredVoice(
           window.speechSynthesis.getVoices(),
+          lang,
         );
         if (preferredVoice) {
           utterance.voice = preferredVoice;
@@ -1292,7 +1412,7 @@ export default function SeniorPlaynPage() {
         setTtsNotice('소리를 재생하지 못했어요. 기기 음량을 확인해 주세요.');
       }
     },
-    [],
+    [lang],
   );
 
   const playCachedAudioUrl = useCallback(
@@ -1364,12 +1484,13 @@ export default function SeniorPlaynPage() {
     setTtsNotice(null);
 
     // Map 캐시 히트 시 /api/tts 재호출 없이 즉시 재생
-    const cachedUrl = audioCacheRef.current.get(audioKey);
+    const cacheKey = `${lang}:${audioKey}`;
+    const cachedUrl = audioCacheRef.current.get(cacheKey);
     if (cachedUrl) {
       const played = await playCachedAudioUrl(audioKey, cachedUrl);
       if (played) return;
       URL.revokeObjectURL(cachedUrl);
-      audioCacheRef.current.delete(audioKey);
+      audioCacheRef.current.delete(cacheKey);
     }
 
     setActiveAudioKey(audioKey);
@@ -1387,7 +1508,7 @@ export default function SeniorPlaynPage() {
       const response = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: script }),
+        body: JSON.stringify({ text: script, lang }),
         signal: controller.signal,
       });
 
@@ -1405,7 +1526,7 @@ export default function SeniorPlaynPage() {
       }
 
       const objectUrl = URL.createObjectURL(audioBlob);
-      audioCacheRef.current.set(audioKey, objectUrl);
+      audioCacheRef.current.set(cacheKey, objectUrl);
 
       const played = await playCachedAudioUrl(audioKey, objectUrl);
       if (!played) {
@@ -1426,11 +1547,14 @@ export default function SeniorPlaynPage() {
 
   const handleToggleFullSpeech = () => {
     if (!result || result.status !== 'OK') return;
-    void handlePlayAudioForKey('full', buildFullSpeechScript(result));
+    void handlePlayAudioForKey('full', buildFullSpeechScript(result, lang));
   };
 
   const handleToggleClauseSpeech = (clause: ClauseCheckCard) => {
-    void handlePlayAudioForKey(clause.id, buildClauseSpeechScript(clause));
+    void handlePlayAudioForKey(
+      clause.id,
+      buildClauseSpeechScript(clause, lang),
+    );
   };
 
   const handleCopyClauseMessage = async (clauseId: string, message: string) => {
@@ -1453,7 +1577,7 @@ export default function SeniorPlaynPage() {
   const handleShareFamily = async () => {
     if (!result || result.status !== 'OK') return;
 
-    const shareText = buildFamilyShareText(result, isSampleRun);
+    const shareText = buildFamilyShareText(result, isSampleRun, lang);
 
     if (
       typeof navigator !== 'undefined' &&
@@ -1461,14 +1585,18 @@ export default function SeniorPlaynPage() {
     ) {
       try {
         await navigator.share({
-          title: `${BRAND.displayName} 계약서 확인 결과`,
+          title: isEn
+            ? `${BRAND.brandName} Contract Check Result`
+            : `${BRAND.displayName} 계약서 확인 결과`,
           text: shareText,
         });
         trackFunnelEvent('funnel_script_copy', {
           mode: 'senior',
           source: resultSource,
         });
-        showShareNotice('가족에게 결과를 보냈어요.');
+        showShareNotice(
+          isEn ? 'Shared with your family.' : '가족에게 결과를 보냈어요.',
+        );
         return;
       } catch (err) {
         // 사용자가 공유창을 직접 닫은 경우 조용히 무시 (에러/복사창 표시 금지)
@@ -1571,11 +1699,25 @@ export default function SeniorPlaynPage() {
   const isFullPlaying =
     activeAudioKey === 'full' && activeAudioStatus === 'playing';
 
+  const handleSeniorLangChange = (next: UiLang) => {
+    clearCachedAudios();
+    setLang(next);
+    if (phase === 'result' && isSampleRun) {
+      const seniorMock = findMockContractById('senior-telecom', next);
+      if (seniorMock) {
+        setResult(buildMockAnalysisResult(seniorMock, next));
+      }
+    }
+  };
+
   return (
     <div
-      data-ui-lang="ko"
+      data-ui-lang={lang}
       className={`min-h-screen overflow-x-clip bg-[#F2F4F6] font-sans text-[#191F28] ${bodySizeClass}`}
-      style={{ wordBreak: 'keep-all', overflowWrap: 'break-word' }}
+      style={{
+        wordBreak: isEn ? 'normal' : 'keep-all',
+        overflowWrap: 'break-word',
+      }}
     >
       {/* 1) 카메라 바로 촬영 입력 (sr-only + label htmlFor 직접 연결, capture="environment") */}
       <input
@@ -1616,7 +1758,7 @@ export default function SeniorPlaynPage() {
         className="sr-only"
       />
 
-      {/* 상단 고정 헤더: Playn 로고 + 일반 화면 텍스트 버튼 */}
+      {/* 상단 고정 헤더: Playn 로고 + KR/EN + 일반 화면 텍스트 버튼 */}
       <header className="sticky top-0 z-20 border-b border-[#E5E8EB]/80 bg-white/95 backdrop-blur-xs">
         <div className="mx-auto flex max-w-lg items-center justify-between gap-2 px-5 py-3">
           <button
@@ -1626,20 +1768,25 @@ export default function SeniorPlaynPage() {
           >
             <BrandLogo variant="mark" className="h-7 w-7 shrink-0" />
             <span
-              className={`truncate font-bold tracking-tight text-[#191F28] ${isExtraLarge ? 'text-[21px]' : 'text-[19px]'}`}
+              className={`truncate font-bold tracking-tight text-[#191F28] ${isExtraLarge ? 'text-[19px]' : 'text-[17px]'}`}
             >
               {BRAND.brandName}{' '}
-              <span className="font-semibold text-[#1E3A5F]">큰글씨·음성</span>
+              <span className="font-semibold text-[#1E3A5F]">
+                {isEn ? 'Easy-Read' : '큰글씨·음성'}
+              </span>
             </span>
           </button>
 
-          <Link
-            href="/"
-            onClick={handleHeaderHomeClick}
-            className={`inline-flex min-h-[44px] shrink-0 items-center rounded-xl px-3 font-semibold text-[#333D4B] transition-colors hover:bg-[#F2F4F6] hover:text-[#191F28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${isExtraLarge ? 'text-[18px]' : 'text-[16px]'}`}
-          >
-            일반 화면
-          </Link>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <LanguageToggle lang={lang} onChange={handleSeniorLangChange} />
+            <Link
+              href={withLangHref('/', lang)}
+              onClick={handleHeaderHomeClick}
+              className={`inline-flex min-h-[40px] shrink-0 items-center rounded-xl px-2.5 font-semibold text-[#333D4B] transition-colors hover:bg-[#F2F4F6] hover:text-[#191F28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${isExtraLarge ? 'text-[15px]' : 'text-[14px]'}`}
+            >
+              {isEn ? 'Standard' : '일반 화면'}
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -1667,7 +1814,7 @@ export default function SeniorPlaynPage() {
               strokeWidth={2.2}
               aria-hidden="true"
             />
-            <span>글씨 더 크게</span>
+            <span>{isEn ? 'Larger Text' : '글씨 더 크게'}</span>
           </button>
 
           <button
@@ -1685,7 +1832,7 @@ export default function SeniorPlaynPage() {
               strokeWidth={2.2}
               aria-hidden="true"
             />
-            <span>느리게 듣기</span>
+            <span>{isEn ? 'Slower Voice' : '느리게 듣기'}</span>
           </button>
         </div>
       </div>
@@ -1702,7 +1849,9 @@ export default function SeniorPlaynPage() {
               strokeWidth={2.2}
               aria-hidden="true"
             />
-            <span>사진을 불러오는 중이에요...</span>
+            <span>
+              {isEn ? 'Loading photo(s)...' : '사진을 불러오는 중이에요...'}
+            </span>
           </div>
         ) : null}
 
@@ -1742,17 +1891,31 @@ export default function SeniorPlaynPage() {
                     strokeWidth={2.2}
                     aria-hidden="true"
                   />
-                  <span>큰 글씨 · 한국어 음성 안내</span>
+                  <span>
+                    {isEn ? 'Large Text · Voice Guidance' : '큰 글씨 · 한국어 음성 안내'}
+                  </span>
                 </span>
                 <h1
                   className={`text-balance font-bold tracking-[-0.025em] text-[#191F28] ${heroTitleClass}`}
                 >
-                  서명 전에 한 번만,
-                  <br />
-                  쉬운 말과 큰 소리로
+                  {isEn ? (
+                    <>
+                      Read once before signing,
+                      <br />
+                      in large text &amp; clear voice
+                    </>
+                  ) : (
+                    <>
+                      서명 전에 한 번만,
+                      <br />
+                      쉬운 말과 큰 소리로
+                    </>
+                  )}
                 </h1>
                 <p className="text-balance text-[#333D4B]">
-                  어려운 계약서를 큰 글씨와 한국어 음성으로 차근차근 읽어드려요.
+                  {isEn
+                    ? 'Review key points in Korean contracts calmly with large text and read-aloud audio.'
+                    : '어려운 계약서를 큰 글씨와 한국어 음성으로 차근차근 읽어드려요.'}
                 </p>
               </div>
 
@@ -1761,11 +1924,14 @@ export default function SeniorPlaynPage() {
                   className={`mt-6 rounded-2xl bg-[#F8FAFC] p-4 text-[#333D4B] ${subTextClass}`}
                 >
                   <p className="font-bold text-[#1E3A5F]">
-                    지금은 모의 계약서 체험 기간이에요
+                    {isEn
+                      ? 'Mock contract demo mode is active'
+                      : '지금은 모의 계약서 체험 기간이에요'}
                   </p>
                   <p className="mt-1">
-                    개인 계약서 사진 확인은 보안 확인 후 열릴 예정이에요. 아래
-                    예시 계약서로 먼저 큰 글씨와 음성 안내를 체험해 보세요.
+                    {isEn
+                      ? 'Personal photo uploads will open after security verification. Try the sample agreement below to test large text and voice read-aloud.'
+                      : '개인 계약서 사진 확인은 보안 확인 후 열릴 예정이에요. 아래 예시 계약서로 먼저 큰 글씨와 음성 안내를 체험해 보세요.'}
                   </p>
                 </div>
               ) : null}
@@ -1828,7 +1994,11 @@ export default function SeniorPlaynPage() {
                         strokeWidth={2.2}
                         aria-hidden="true"
                       />
-                      <span>어르신 통신·생활 약관 미리 해보기</span>
+                      <span>
+                        {isEn
+                          ? 'Try Telecom & Life-Care Sample'
+                          : '어르신 통신·생활 약관 미리 해보기'}
+                      </span>
                     </button>
                   </>
                 ) : (
@@ -1843,7 +2013,11 @@ export default function SeniorPlaynPage() {
                       strokeWidth={2.2}
                       aria-hidden="true"
                     />
-                    <span>어르신 통신·생활 약관 미리 해보기</span>
+                    <span>
+                      {isEn
+                        ? 'Try Telecom & Life-Care Sample'
+                        : '어르신 통신·생활 약관 미리 해보기'}
+                    </span>
                   </button>
                 )}
               </div>
@@ -1858,8 +2032,16 @@ export default function SeniorPlaynPage() {
                 aria-hidden="true"
               />
               <div className="min-w-0 space-y-1">
-                <p>{BRAND.photoPdfMaskingNotice}.</p>
-                <p>사진은 확인하는 동안만 쓰고 자체 서버에 저장하지 않아요.</p>
+                <p>
+                  {isEn
+                    ? BRAND.photoPdfMaskingNoticeEn
+                    : `${BRAND.photoPdfMaskingNotice}.`}
+                </p>
+                <p>
+                  {isEn
+                    ? 'Photos are never stored on Playn servers.'
+                    : '사진은 확인하는 동안만 쓰고 자체 서버에 저장하지 않아요.'}
+                </p>
               </div>
             </div>
 
@@ -1884,17 +2066,19 @@ export default function SeniorPlaynPage() {
                 <h2
                   className={`font-bold tracking-tight text-[#191F28] ${sectionTitleClass}`}
                 >
-                  {BRAND.displayName} {BRAND.easyReadName} 안내
+                  {isEn
+                    ? `${BRAND.brandName} ${BRAND.easyReadNameEn}`
+                    : `${BRAND.displayName} ${BRAND.easyReadName} 안내`}
                 </h2>
                 <p className={`text-[#333D4B] ${subTextClass}`}>
-                  어려운 계약서 내용을 쉬운 말로 최대 3가지 핵심만 추려
-                  설명하고, 큰 소리로 읽어드리는 참고용 정보이며 법률 자문이
-                  아닙니다.
+                  {isEn
+                    ? `Summarizes up to 3 key points in plain English and reads them aloud. ${BRAND.disclaimerShortEn}.`
+                    : '어려운 계약서 내용을 쉬운 말로 최대 3가지 핵심만 추려 설명하고, 큰 소리로 읽어드리는 참고용 정보이며 법률 자문이 아닙니다.'}
                 </p>
               </div>
 
               <div className="divide-y divide-[#E5E8EB] border-t border-[#E5E8EB]">
-                {SENIOR_STATIC_FAQS.map((item) => (
+                {staticFaqs.map((item) => (
                   <details key={item.question} className="group py-2">
                     <summary
                       className={`flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 rounded-xl py-2 font-bold text-[#191F28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] [&::-webkit-details-marker]:hidden ${isExtraLarge ? 'text-[20px] sm:text-[22px]' : 'text-[17px] sm:text-[18px]'}`}
@@ -2194,6 +2378,7 @@ export default function SeniorPlaynPage() {
               {/* 분리된 필수 동의 2건 + [안내] 블록 (실제 사진 전송 직전 필수) */}
               <div className="rounded-3xl bg-white p-5 shadow-sm">
                 <ConsentSection
+                  lang={lang}
                   isPrivacyAgreed={isPrivacyAgreed}
                   onPrivacyAgreedChange={setIsPrivacyAgreed}
                   isCrossBorderAgreed={isCrossBorderAgreed}
@@ -2254,7 +2439,7 @@ export default function SeniorPlaynPage() {
             </div>
 
             <ol className="space-y-3">
-              {ANALYZING_STEPS.map((label, idx) => {
+              {analyzingSteps.map((label, idx) => {
                 const isDone = idx < analyzingStep;
                 const isActive = idx === analyzingStep;
 
@@ -2329,7 +2514,9 @@ export default function SeniorPlaynPage() {
           <section aria-label="계약서 확인 결과" className="space-y-5">
             {isSampleRun ? (
               <p className={`px-1 font-semibold text-[#1E3A5F] ${subTextClass}`}>
-                예시 계약서로 미리 해본 화면이에요
+                {isEn
+                  ? 'Previewing a mock sample agreement'
+                  : '예시 계약서로 미리 해본 화면이에요'}
               </p>
             ) : null}
 
@@ -2354,7 +2541,7 @@ export default function SeniorPlaynPage() {
                       strokeWidth={2.2}
                       aria-hidden="true"
                     />
-                    <span>목소리 준비 중...</span>
+                    <span>{isEn ? 'Preparing voice...' : '목소리 준비 중...'}</span>
                   </>
                 ) : isFullPlaying ? (
                   <>
@@ -2363,7 +2550,7 @@ export default function SeniorPlaynPage() {
                       strokeWidth={2.2}
                       aria-hidden="true"
                     />
-                    <span>읽기 멈추기</span>
+                    <span>{isEn ? 'Stop Reading' : '읽기 멈추기'}</span>
                   </>
                 ) : (
                   <>
@@ -2372,7 +2559,7 @@ export default function SeniorPlaynPage() {
                       strokeWidth={2.2}
                       aria-hidden="true"
                     />
-                    <span>큰 소리로 읽어주기</span>
+                    <span>{isEn ? 'Read Aloud' : '큰 소리로 읽어주기'}</span>
                   </>
                 )}
               </button>
@@ -2389,7 +2576,7 @@ export default function SeniorPlaynPage() {
 
             {/* 신호등 상태 배너 */}
             {(() => {
-              const traffic = TRAFFIC_LIGHT_MAP[result.overallStatus];
+              const traffic = trafficMap[result.overallStatus];
               return (
                 <div
                   className={`rounded-3xl p-6 shadow-sm sm:p-7 ${traffic.boxClass}`}
@@ -2425,7 +2612,9 @@ export default function SeniorPlaynPage() {
                 <h2
                   className={`px-1 font-bold tracking-tight text-[#191F28] ${sectionTitleClass}`}
                 >
-                  꼭 살펴보실 내용 {Math.min(result.clauses.length, 3)}가지
+                  {isEn
+                    ? `${Math.min(result.clauses.length, 3)} key point(s) to check`
+                    : `꼭 살펴보실 내용 ${Math.min(result.clauses.length, 3)}가지`}
                 </h2>
 
                 {result.clauses.slice(0, 3).map((clause, idx) => {
@@ -2454,7 +2643,11 @@ export default function SeniorPlaynPage() {
                         <span
                           className={`inline-flex items-center rounded-full px-3.5 py-1 font-bold ${badgePillTextClass} ${style.pillClass}`}
                         >
-                          {clause.badge}
+                          {isEn
+                            ? clause.badge === '확인 필요'
+                              ? 'Check Needed'
+                              : 'Reference'
+                            : clause.badge}
                         </span>
                       </div>
 
@@ -2473,7 +2666,7 @@ export default function SeniorPlaynPage() {
                         <p
                           className={`font-bold tabular-nums text-[#333D4B] ${metaLabelClass}`}
                         >
-                          1. 계약서 원문
+                          {isEn ? '1. Original Clause' : '1. 계약서 원문'}
                         </p>
                         <p
                           className={`mt-2 whitespace-pre-line font-semibold ${quoteTextClass} ${style.quoteTextClass}`}
@@ -2487,7 +2680,7 @@ export default function SeniorPlaynPage() {
                         <p
                           className={`font-bold tabular-nums text-[#333D4B] ${metaLabelClass}`}
                         >
-                          2. 확인이 필요한 이유
+                          {isEn ? '2. Why It Matters' : '2. 확인이 필요한 이유'}
                         </p>
                         <p className="leading-[1.68] text-[#191F28]">
                           {clause.reasonPlain}
@@ -2504,47 +2697,54 @@ export default function SeniorPlaynPage() {
                             strokeWidth={2.2}
                             aria-hidden="true"
                           />
-                          <span>3. 근거 조문</span>
+                          <span>{isEn ? '3. Reference Law' : '3. 근거 조문'}</span>
                         </p>
                         {verifiedLaws.length > 0 ? (
                           <ul className="space-y-2.5">
-                            {verifiedLaws.map((law) => (
-                              <li
-                                key={law.id}
-                                className="rounded-2xl border border-[#E5E8EB] bg-[#F8FAFC] p-4"
-                              >
-                                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                                  <span
-                                    className={`font-bold tabular-nums text-[#191F28] ${isExtraLarge ? 'text-[20px]' : 'text-[17px]'}`}
-                                  >
-                                    {law.statuteName} {law.article}
-                                  </span>
-                                  <a
-                                    href={law.officialUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#1E3A5F]/25 bg-white px-3.5 py-2 font-bold text-[#1E3A5F] transition-colors hover:bg-[#F0F4F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${metaLabelClass}`}
-                                  >
-                                    <span>공식 조문 보기</span>
-                                    <ExternalLink
-                                      className="h-4 w-4 shrink-0"
-                                      aria-hidden="true"
-                                    />
-                                  </a>
-                                </div>
-                                <p
-                                  className={`mt-2.5 text-[#333D4B] ${subTextClass}`}
+                            {verifiedLaws.map((law) => {
+                              const display = getLawDisplay(law, lang);
+                              return (
+                                <li
+                                  key={law.id}
+                                  className="rounded-2xl border border-[#E5E8EB] bg-[#F8FAFC] p-4"
                                 >
-                                  {law.plainSummary}
-                                </p>
-                              </li>
-                            ))}
+                                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                                    <span
+                                      className={`font-bold tabular-nums text-[#191F28] ${isExtraLarge ? 'text-[20px]' : 'text-[17px]'}`}
+                                    >
+                                      {display.statuteName} {display.article}
+                                    </span>
+                                    <a
+                                      href={law.officialUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#1E3A5F]/25 bg-white px-3.5 py-2 font-bold text-[#1E3A5F] transition-colors hover:bg-[#F0F4F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${metaLabelClass}`}
+                                    >
+                                      <span>
+                                        {isEn ? 'Official Law' : '공식 조문 보기'}
+                                      </span>
+                                      <ExternalLink
+                                        className="h-4 w-4 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                    </a>
+                                  </div>
+                                  <p
+                                    className={`mt-2.5 text-[#333D4B] ${subTextClass}`}
+                                  >
+                                    {display.plainSummary}
+                                  </p>
+                                </li>
+                              );
+                            })}
                           </ul>
                         ) : (
                           <p
                             className={`rounded-2xl border border-[#FEDF89] bg-[#FFF8E6] px-4 py-3 font-bold text-[#92400E] ${subTextClass}`}
                           >
-                            관련 법령 직접 확인 필요 (공식 기관 문의 권장)
+                            {isEn
+                              ? 'Verify relevant law directly (official agency check recommended)'
+                              : '관련 법령 직접 확인 필요 (공식 기관 문의 권장)'}
                           </p>
                         )}
                       </div>
@@ -2554,12 +2754,18 @@ export default function SeniorPlaynPage() {
                         <span
                           className={`font-bold tabular-nums text-[#333D4B] ${metaLabelClass}`}
                         >
-                          4. 확신 정도:
+                          {isEn ? '4. Confidence:' : '4. 확신 정도:'}
                         </span>
                         <span
                           className={`rounded-full bg-white px-3.5 py-1 font-bold text-[#1E3A5F] ring-1 ring-[#D5D9DE] ${badgePillTextClass}`}
                         >
-                          {clause.confidence}
+                          {isEn
+                            ? clause.confidence === '높음'
+                              ? 'High'
+                              : clause.confidence === '보통'
+                                ? 'Medium'
+                                : 'Verify Directly'
+                            : clause.confidence}
                         </span>
                       </div>
 
@@ -2570,7 +2776,7 @@ export default function SeniorPlaynPage() {
                             <p
                               className={`font-bold tabular-nums text-[#1E3A5F] ${isExtraLarge ? 'text-[20px]' : 'text-[17px]'}`}
                             >
-                              5. 이렇게 물어보세요
+                              {isEn ? '5. What to Ask' : '5. 이렇게 물어보세요'}
                             </p>
                             <button
                               type="button"
@@ -2593,7 +2799,7 @@ export default function SeniorPlaynPage() {
                                     strokeWidth={2.2}
                                     aria-hidden="true"
                                   />
-                                  <span>복사됨</span>
+                                  <span>{isEn ? 'Copied' : '복사됨'}</span>
                                 </>
                               ) : (
                                 <>
@@ -2602,7 +2808,9 @@ export default function SeniorPlaynPage() {
                                     strokeWidth={2.2}
                                     aria-hidden="true"
                                   />
-                                  <span>물어볼 말 복사</span>
+                                  <span>
+                                    {isEn ? 'Copy Script' : '물어볼 말 복사'}
+                                  </span>
                                 </>
                               )}
                             </button>
@@ -2633,7 +2841,9 @@ export default function SeniorPlaynPage() {
                               strokeWidth={2.2}
                               aria-hidden="true"
                             />
-                            <span>목소리 준비 중...</span>
+                            <span>
+                              {isEn ? 'Preparing...' : '목소리 준비 중...'}
+                            </span>
                           </>
                         ) : isCardPlaying ? (
                           <>
@@ -2642,7 +2852,7 @@ export default function SeniorPlaynPage() {
                               strokeWidth={2.2}
                               aria-hidden="true"
                             />
-                            <span>멈추기</span>
+                            <span>{isEn ? 'Stop' : '멈추기'}</span>
                           </>
                         ) : (
                           <>
@@ -2651,7 +2861,9 @@ export default function SeniorPlaynPage() {
                               strokeWidth={2.2}
                               aria-hidden="true"
                             />
-                            <span>이 부분만 듣기</span>
+                            <span>
+                              {isEn ? 'Listen to This Item' : '이 부분만 듣기'}
+                            </span>
                           </>
                         )}
                       </button>
@@ -2687,7 +2899,11 @@ export default function SeniorPlaynPage() {
                     aria-hidden="true"
                   />
                 )}
-                <span>정밀 리포트 · 상황별 상세 가이드 (준비 중)</span>
+                <span>
+                  {isEn
+                    ? 'Detailed Report & Guides (Coming Soon)'
+                    : '정밀 리포트 · 상황별 상세 가이드 (준비 중)'}
+                </span>
               </button>
 
               {interestClicked ? (
@@ -2696,11 +2912,25 @@ export default function SeniorPlaynPage() {
                   aria-live="polite"
                   className="rounded-2xl bg-white p-5 font-semibold leading-relaxed text-[#1E3A5F] shadow-sm"
                 >
-                  현재 정밀 리포트와 상황별 상세 가이드를 준비 중입니다. 관심을
-                  표시해 주셔서 감사합니다.
+                  {isEn
+                    ? 'Detailed reports and guides are in preparation. Thank you for your interest!'
+                    : '현재 정밀 리포트와 상황별 상세 가이드를 준비 중입니다. 관심을 표시해 주셔서 감사합니다.'}
                 </p>
               ) : null}
             </div>
+
+            {isEn ? (
+              <a
+                href={FEEDBACK_FORM_URLS.en}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackFeedbackClick('senior_result_en')}
+                className={`flex min-h-[60px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#1E3A5F] bg-white px-5 py-3.5 font-bold text-[#1E3A5F] shadow-sm transition-colors hover:bg-[#1E3A5F] hover:text-white ${secondaryBtnTextClass}`}
+              >
+                <span>Send English Feedback</span>
+                <ExternalLink className="h-5 w-5 shrink-0" aria-hidden="true" />
+              </a>
+            ) : null}
 
             {/* 공유 확인 알림 (네이티브 공유 완료 또는 복사 실패 시) */}
             {shareNotice ? (
@@ -2725,7 +2955,9 @@ export default function SeniorPlaynPage() {
                   strokeWidth={2.2}
                   aria-hidden="true"
                 />
-                <span>가족에게 결과 보내기</span>
+                <span>
+                  {isEn ? 'Share Result with Family' : '가족에게 결과 보내기'}
+                </span>
               </button>
 
               <button
@@ -2738,7 +2970,9 @@ export default function SeniorPlaynPage() {
                   strokeWidth={2.2}
                   aria-hidden="true"
                 />
-                <span>다른 계약서 사진 찍기</span>
+                <span>
+                  {isEn ? 'Check Another Contract' : '다른 계약서 사진 찍기'}
+                </span>
               </button>
             </div>
 
@@ -2751,8 +2985,9 @@ export default function SeniorPlaynPage() {
                 aria-hidden="true"
               />
               <p>
-                {BRAND.disclaimerShort}. 중요한 계약은 꼭 가족이나 전문가와 함께
-                확인하세요.
+                {isEn
+                  ? `${BRAND.disclaimerShortEn}. Always review important contracts with family or a professional.`
+                  : `${BRAND.disclaimerShort}. 중요한 계약은 꼭 가족이나 전문가와 함께 확인하세요.`}
               </p>
             </div>
           </section>

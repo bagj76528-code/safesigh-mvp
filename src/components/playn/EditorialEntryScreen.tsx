@@ -4,10 +4,15 @@ import Link from 'next/link';
 import { ArrowRight, MessageSquare, ShieldCheck } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { BRAND } from '@/config/brand';
-import { COPY } from '@/lib/i18n';
+import { getCopy } from '@/lib/i18n';
+import { withLangHref } from '@/lib/langStore';
+import type { UiLang } from '@/types/contract';
 import { BrandLogo } from '@/components/BrandLogo';
+import { LanguageToggle } from '@/components/playn/LanguageToggle';
 
 export interface EditorialEntryScreenProps {
+  lang?: UiLang;
+  onLangChange?: (next: UiLang) => void;
   onStart: () => void;
   onTrySample: () => void;
 }
@@ -15,10 +20,13 @@ export interface EditorialEntryScreenProps {
 const EASE_EDITORIAL: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 export function EditorialEntryScreen({
+  lang = 'ko',
+  onLangChange,
   onStart,
   onTrySample,
 }: EditorialEntryScreenProps) {
-  const intro = COPY.intro;
+  const isEn = lang === 'en';
+  const intro = getCopy(lang).intro;
   const prefersReducedMotion = useReducedMotion();
 
   const fadeUp = (delay: number, offset = 12) =>
@@ -33,7 +41,7 @@ export function EditorialEntryScreen({
   return (
     <motion.div
       key="playn-editorial-entry"
-      data-ui-lang="ko"
+      data-ui-lang={lang}
       role="dialog"
       aria-modal="true"
       aria-label={intro.dialogLabel}
@@ -51,15 +59,18 @@ export function EditorialEntryScreen({
     >
       {/* 상단 가벼운 1px 에디토리얼 헤더 */}
       <header className="relative z-10 border-b border-slate-200/75 bg-white/90 backdrop-blur-xs">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-5 sm:px-8">
-          <BrandLogo variant="compact" />
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-5 sm:px-8">
+          <BrandLogo variant="compact" lang={lang} />
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            {onLangChange ? (
+              <LanguageToggle lang={lang} onChange={onLangChange} />
+            ) : null}
             <Link
-              href="/senior"
+              href={withLangHref('/senior', lang)}
               className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 text-xs font-semibold text-[#1E3A5F] transition-colors hover:border-[#1E3A5F]/40 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
-              {BRAND.easyReadName}
+              {isEn ? BRAND.easyReadShortNameEn : BRAND.easyReadName}
             </Link>
           </div>
         </div>
@@ -71,7 +82,7 @@ export function EditorialEntryScreen({
           {...fadeUp(0, 10)}
           className="mb-5 flex items-center justify-center"
         >
-          <BrandLogo variant="primary" />
+          <BrandLogo variant="primary" lang={lang} />
         </motion.div>
 
         <motion.p
@@ -118,7 +129,7 @@ export function EditorialEntryScreen({
         >
           <div className="flex items-center justify-between gap-2 pb-3">
             <span className="font-mono text-[11px] font-semibold tracking-wide text-slate-400">
-              SAMPLE · 원룸 임대차 특약
+              {intro.previewLabel}
             </span>
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#B91C1C] ring-1 ring-red-200/70">
               <span
@@ -138,10 +149,9 @@ export function EditorialEntryScreen({
           <div className="mt-3.5 space-y-2.5 border-t border-slate-100 pt-3.5">
             <p className="text-[13px] leading-[1.6] text-slate-700 sm:text-sm">
               <strong className="font-semibold text-slate-900">
-                쉬운 말 풀이:
+                {intro.plainExplanationPrefix}
               </strong>{' '}
-              만기일에 보증금을 바로 돌려받지 못할 수 있어, 반환 기준을 서명
-              전에 꼭 확인해야 해요.
+              {intro.plainExplanationBody}
             </p>
 
             <div className="flex items-start gap-2 rounded-xl border border-[#1E3A5F]/15 bg-[#F4F7FA] px-3 py-2 text-xs leading-relaxed text-[#1E3A5F]">
@@ -149,10 +159,7 @@ export function EditorialEntryScreen({
                 className="mt-0.5 h-3.5 w-3.5 shrink-0"
                 aria-hidden="true"
               />
-              <span>
-                “확인 차 여쭙니다. 계약 만료일에 새 세입자 여부와 관계없이
-                보증금이 반환되는지 확인 부탁드려요.”
-              </span>
+              <span>{intro.previewQuestion}</span>
             </div>
           </div>
         </motion.div>
@@ -188,9 +195,11 @@ export function EditorialEntryScreen({
               className="h-3.5 w-3.5 shrink-0 text-emerald-600"
               aria-hidden="true"
             />
-            <span>전송 전 개인정보 가림 미리보기 · 자체 서버 미저장</span>
+            <span>{intro.trustFooterLeft}</span>
           </span>
-          <span className="text-slate-500">{BRAND.disclaimerShort}</span>
+          <span className="text-slate-500">
+            {isEn ? BRAND.disclaimerShortEn : BRAND.disclaimerShort}
+          </span>
         </div>
       </footer>
     </motion.div>

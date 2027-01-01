@@ -8,11 +8,8 @@ import {
   MessageSquare,
   ShieldCheck,
 } from 'lucide-react';
-import { BRAND, SITE_URL } from '@/config/brand';
+import { BRAND, FEEDBACK_FORM_URLS, SITE_URL } from '@/config/brand';
 import { BrandLogo } from '@/components/BrandLogo';
-
-const BETA_FEEDBACK_FORM_URL =
-  'https://docs.google.com/forms/d/e/1FAIpQLSf6dJ4k-k0HmdD7fGdGfAWWzd-FC-sNRhGMToJs11VtnjrAjg/viewform';
 
 export const metadata: Metadata = {
   title: `문의 안내 (Contact) | ${BRAND.displayName}`,
@@ -122,19 +119,44 @@ export default function ContactPage() {
               남기고 싶으시다면 익명 베타 피드백 설문을 이용해 주세요. 수집된
               의견은 다음 업데이트 우선순위 결정에 직접 반영됩니다.
             </p>
-            <div className="mt-5">
+            <div className="mt-5 flex flex-wrap gap-2.5">
               <a
-                href={BETA_FEEDBACK_FORM_URL}
+                href={FEEDBACK_FORM_URLS.ko}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#1E3A5F] px-5 text-xs font-semibold text-white transition-colors hover:bg-[#162C49]"
               >
-                <span>익명 피드백 설문 열기</span>
+                <span>익명 피드백 설문 열기 (KR)</span>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+              <a
+                href={FEEDBACK_FORM_URLS.en}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#1E3A5F] bg-white px-5 text-xs font-semibold text-[#1E3A5F] transition-colors hover:bg-[#F0F4F9]"
+              >
+                <span>English Feedback Form (EN)</span>
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
             </div>
           </section>
         </div>
+
+        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="text-base font-bold text-slate-900">
+            Contact Playn (English Summary)
+          </h2>
+          <p className="mt-2 text-sm leading-[1.7] text-slate-600">
+            For bug reports, plain-English wording feedback, verified statute suggestions, or privacy inquiries, email{' '}
+            <a
+              href={`mailto:${BRAND.contactEmail}`}
+              className="font-semibold text-[#1E3A5F] hover:underline"
+            >
+              {BRAND.contactEmail}
+            </a>{' '}
+            ({BRAND.privacyOfficerEn}), or submit anonymous feedback through our English-only form above. Please do not send unmasked personal contracts or individual legal-case requests.
+          </p>
+        </section>
 
         <section className="mt-8 space-y-4">
           <h2 className="text-lg font-bold tracking-tight text-slate-900">

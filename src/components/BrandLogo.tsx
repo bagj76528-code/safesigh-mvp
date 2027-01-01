@@ -1,9 +1,11 @@
 import { BRAND } from '@/config/brand';
+import type { UiLang } from '@/types/contract';
 
 export type BrandLogoVariant = 'primary' | 'stacked' | 'compact' | 'mark';
 
 export interface BrandLogoProps {
   variant?: BrandLogoVariant;
+  lang?: UiLang;
   className?: string;
 }
 
@@ -32,7 +34,12 @@ function PlaynMark({ className = 'h-6 w-6' }: { className?: string }) {
   );
 }
 
-export function BrandLogo({ variant = 'compact', className }: BrandLogoProps) {
+export function BrandLogo({
+  variant = 'compact',
+  lang = 'ko',
+  className,
+}: BrandLogoProps) {
+  const isEn = lang === 'en';
   if (variant === 'primary') {
     return (
       <span
@@ -44,7 +51,7 @@ export function BrandLogo({ variant = 'compact', className }: BrandLogoProps) {
             {BRAND.brandName}
           </span>
           <span className="text-xs font-medium tracking-wide text-slate-500">
-            {BRAND.brandNameKo} · 쉬운 계약서 읽기
+            {isEn ? 'Plain Contract Check' : `${BRAND.brandNameKo} · 쉬운 계약서 읽기`}
           </span>
         </span>
       </span>
@@ -59,9 +66,11 @@ export function BrandLogo({ variant = 'compact', className }: BrandLogoProps) {
         <PlaynMark className="h-11 w-11 rounded-xl text-2xl" />
         <span className="text-lg font-bold tracking-tight text-slate-900">
           {BRAND.brandName}{' '}
-          <span className="font-medium text-slate-500">
-            {BRAND.brandNameKo}
-          </span>
+          {!isEn ? (
+            <span className="font-medium text-slate-500">
+              {BRAND.brandNameKo}
+            </span>
+          ) : null}
         </span>
       </span>
     );
@@ -82,9 +91,11 @@ export function BrandLogo({ variant = 'compact', className }: BrandLogoProps) {
       <span className="text-[15px] font-bold tracking-tight text-slate-900">
         {BRAND.brandName}
       </span>
-      <span className="text-xs font-medium text-slate-500">
-        {BRAND.brandNameKo}
-      </span>
+      {!isEn ? (
+        <span className="text-xs font-medium text-slate-500">
+          {BRAND.brandNameKo}
+        </span>
+      ) : null}
     </span>
   );
 }

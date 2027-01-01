@@ -181,6 +181,23 @@ export default function AboutPage() {
             </p>
           </section>
 
+          <section className="rounded-2xl border border-slate-200 bg-white p-5">
+            <h2 className="text-base font-bold text-slate-900">
+              About {BRAND.brandName} (English Summary)
+            </h2>
+            <p className="mt-2 text-sm leading-[1.7] text-slate-600">
+              {BRAND.shortDescriptionEn} Switch between Korean and English
+              anytime using the <strong className="font-semibold text-slate-900">KR | EN</strong> toggle or visit{' '}
+              <Link
+                href="/?lang=en"
+                className="font-semibold text-[#1E3A5F] underline underline-offset-4 hover:text-slate-900"
+              >
+                /?lang=en
+              </Link>
+              . All references strictly map to {LAW_WHITELIST.length} verified South Korean statutes (no invented citations), and personal contracts are never stored on our servers. {BRAND.disclaimerFullEn}
+            </p>
+          </section>
+
           <section className="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-5">
             <h2 className="text-base font-bold text-slate-900">
               운영 정보 및 관련 페이지

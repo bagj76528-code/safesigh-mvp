@@ -8,8 +8,8 @@ import {
   Laptop,
   type LucideIcon,
 } from 'lucide-react';
-import type { ContractCategory } from '@/types/contract';
-import { COPY } from '@/lib/i18n';
+import type { ContractCategory, UiLang } from '@/types/contract';
+import { getCopy } from '@/lib/i18n';
 
 interface CategoryItem {
   value: ContractCategory;
@@ -28,6 +28,7 @@ export function getCategoryTabId(category: ContractCategory): string {
 }
 
 export interface CategoryTabsProps {
+  lang?: UiLang;
   selected: ContractCategory;
   onChange: (category: ContractCategory) => void;
   panelId: string;
@@ -35,13 +36,14 @@ export interface CategoryTabsProps {
 }
 
 export function CategoryTabs({
+  lang = 'ko',
   selected,
   onChange,
   panelId,
   disabled = false,
 }: CategoryTabsProps) {
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const copy = COPY.inputCard;
+  const copy = getCopy(lang).inputCard;
 
   const handleKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,

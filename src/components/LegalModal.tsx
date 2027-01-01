@@ -3,26 +3,34 @@
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { ExternalLink, X } from 'lucide-react';
-import { COPY } from '@/lib/i18n';
+import { getCopy } from '@/lib/i18n';
+import { withLangHref } from '@/lib/langStore';
+import type { UiLang } from '@/types/contract';
 
 export type LegalModalTab = 'disclaimer' | 'privacy';
 
 export interface LegalModalProps {
+  lang?: UiLang;
   isOpen: boolean;
   initialTab: LegalModalTab;
   onClose: () => void;
 }
 
 interface LegalModalDialogProps {
+  lang: UiLang;
   initialTab: LegalModalTab;
   onClose: () => void;
 }
 
-function LegalModalDialog({ initialTab, onClose }: LegalModalDialogProps) {
+function LegalModalDialog({
+  lang,
+  initialTab,
+  onClose,
+}: LegalModalDialogProps) {
   const baseId = useId();
   const [activeTab, setActiveTab] = useState<LegalModalTab>(initialTab);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const copy = COPY.legalModal;
+  const copy = getCopy(lang).legalModal;
 
   const modalTabs: readonly { key: LegalModalTab; label: string }[] = [
     { key: 'disclaimer', label: copy.tabDisclaimer },
@@ -224,7 +232,7 @@ function LegalModalDialog({ initialTab, onClose }: LegalModalDialogProps) {
 
               <div className="pt-1">
                 <Link
-                  href="/privacy"
+                  href={withLangHref('/privacy', lang)}
                   onClick={onClose}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E3A5F] underline underline-offset-4 hover:text-slate-900"
                 >
@@ -251,6 +259,7 @@ function LegalModalDialog({ initialTab, onClose }: LegalModalDialogProps) {
 }
 
 export function LegalModal({
+  lang = 'ko',
   isOpen,
   initialTab,
   onClose,
@@ -258,7 +267,8 @@ export function LegalModal({
   if (!isOpen) return null;
   return (
     <LegalModalDialog
-      key={initialTab}
+      key={`${lang}:${initialTab}`}
+      lang={lang}
       initialTab={initialTab}
       onClose={onClose}
     />

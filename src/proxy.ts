@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { BRAND, SITE_URL } from '@/config/brand';
+import { BRAND, FEEDBACK_FORM_URLS, SITE_URL } from '@/config/brand';
 import { LANDING_PAGES, type LandingSlug } from '@/lib/landing-content';
 
 function parseAcceptQuality(acceptHeader: string, mediaType: string): number {
@@ -51,7 +51,7 @@ function buildHomepageMarkdown(): string {
     `> ${BRAND.shortDescription}`,
     '',
     `- **공식 URL:** ${SITE_URL}`,
-    '- **지원 언어 및 기준:** 한국어 전용 · 대한민국 법령 참고 기준',
+    '- **지원 언어 및 기준:** 한국어 / English (`KR | EN`) · 대한민국 법령 참고 기준 (`?lang=en` 지원)',
     '- **이용 방식:** 회원가입·결제 없이 무료 정보 제공 및 모의 계약서 체험 (IP당 분당 2회 · 일일 5회 한도)',
     `- **비법률 자문 고지:** ${BRAND.disclaimerShort}`,
     '',
@@ -64,7 +64,8 @@ function buildHomepageMarkdown(): string {
     '',
     '## 주요 경로 및 바로 체험 링크',
     '',
-    `- [모의 계약서 체험 (메인)](${SITE_URL}/)`,
+    `- [모의 계약서 체험 (메인)](${SITE_URL}/) · [English Mode](${SITE_URL}/?lang=en)`,
+    `- [English Feedback Form](${FEEDBACK_FORM_URLS.en})`,
     `- [근로·알바 계약서 점검 가이드](${SITE_URL}/ko/labor) · [모의 체험](${SITE_URL}/?sample=labor)`,
     `- [원룸·전월세 계약서 점검 가이드](${SITE_URL}/ko/lease) · [모의 체험](${SITE_URL}/?sample=lease)`,
     `- [프리랜서·용역 계약서 점검 가이드](${SITE_URL}/ko/freelance) · [모의 체험](${SITE_URL}/?sample=freelance)`,
@@ -79,6 +80,43 @@ function buildHomepageMarkdown(): string {
     '## 비법률 자문 고지',
     '',
     BRAND.disclaimerFull,
+    '',
+  ].join('\n');
+}
+
+function buildHomepageMarkdownEn(): string {
+  return [
+    `# ${BRAND.brandName} — ${BRAND.taglineEn}`,
+    '',
+    `> ${BRAND.shortDescriptionEn}`,
+    '',
+    `- **Official URL:** ${SITE_URL}/?lang=en`,
+    '- **Languages & Scope:** Korean / English (`KR | EN`) · South Korean statutory reference only (`KR`)',
+    '- **Access:** Free mock-contract demo, no signup or payment required (IP rate limit: 2/min, 5/day)',
+    `- **Disclaimer:** ${BRAND.disclaimerShortEn}`,
+    '',
+    '## Key Features',
+    '',
+    '1. **Verified 22-Statute Whitelist:** AI can only return pre-verified South Korean statute IDs (linked to `law.go.kr`), preventing invented citations.',
+    '2. **5-Stage Clause Check Cards:** Original clause quote → Plain-English explanation → Verified Korean statute link → Confidence level → Polite question draft ("Just to double-check...").',
+    '3. **Privacy-First:** Local browser auto-masking preview before sending; contracts are never stored on Playn servers.',
+    '4. **Easy-Read Voice Mode (`/senior?lang=en`):** Larger text toggle, slower speech rate, read-aloud TTS, and family sharing.',
+    '',
+    '## Quick Links',
+    '',
+    `- [Main Checker (English)](${SITE_URL}/?lang=en)`,
+    `- [Part-Time Job Mock (EN)](${SITE_URL}/?sample=labor&lang=en)`,
+    `- [Studio Lease Mock (EN)](${SITE_URL}/?sample=lease&lang=en)`,
+    `- [Freelance Mock (EN)](${SITE_URL}/?sample=freelance&lang=en)`,
+    `- [Terms Mock (EN)](${SITE_URL}/?sample=terms&lang=en)`,
+    `- [Easy-Read Voice Mode (EN)](${SITE_URL}/senior?lang=en)`,
+    `- [English Feedback Form](${FEEDBACK_FORM_URLS.en})`,
+    `- [About](${SITE_URL}/about) · [Contact](${SITE_URL}/contact) · [Privacy](${SITE_URL}/privacy)`,
+    `- [llms.txt](${SITE_URL}/llms.txt) · [sitemap.xml](${SITE_URL}/sitemap.xml)`,
+    '',
+    '## Non-Legal-Advice Notice',
+    '',
+    BRAND.disclaimerFullEn,
     '',
   ].join('\n');
 }
@@ -220,13 +258,18 @@ export function proxy(request: NextRequest) {
   const acceptHeader = request.headers.get('accept') ?? '';
 
   if (prefersMarkdown(acceptHeader)) {
+    const isEn =
+      request.nextUrl.searchParams.get('lang')?.trim().toLowerCase() === 'en';
     const normalized =
       pathname.length > 1 && pathname.endsWith('/')
         ? pathname.slice(0, -1)
         : pathname;
 
     if (normalized === '/') {
-      return markdownResponse(buildHomepageMarkdown(), 200);
+      return markdownResponse(
+        isEn ? buildHomepageMarkdownEn() : buildHomepageMarkdown(),
+        200,
+      );
     }
     if (normalized === '/senior') {
       return markdownResponse(buildSeniorMarkdown(), 200);

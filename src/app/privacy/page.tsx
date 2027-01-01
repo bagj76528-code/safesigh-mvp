@@ -245,6 +245,16 @@ export default function PrivacyPolicyPage() {
               {BRAND.disclaimerFull}
             </p>
           </section>
+
+          {/* 7. English Privacy Summary */}
+          <section className="space-y-2 rounded-xl border border-slate-200 bg-[#F8FAFC] p-4">
+            <h2 className="text-sm font-bold tracking-tight text-slate-900">
+              English Summary (Privacy &amp; Cross-Border Notice)
+            </h2>
+            <p className="text-xs leading-relaxed text-slate-600">
+              No account is required. Contract text, images, and PDFs are never stored on Playn servers or databases and are discarded from memory right after generating the response. When AI checks run, submitted content is transmitted over HTTPS to Google LLC ({BRAND.crossBorderCountryEn}) under separate informed consent (South Korea PIPA Art. 28-8). {BRAND.photoPdfMaskingNoticeEn} {BRAND.under14NoticeEn} Privacy contact: {BRAND.privacyOfficerEn} ({BRAND.contactEmail}). {BRAND.disclaimerFullEn}
+            </p>
+          </section>
         </div>
       </main>
     </div>

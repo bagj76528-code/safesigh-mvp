@@ -4,6 +4,7 @@ import type {
   ContractCategory,
   OverallStatus,
   RiskLevel,
+  UiLang,
 } from '@/types/contract';
 import type { PiiType } from '@/lib/redactPii';
 
@@ -30,6 +31,11 @@ export interface PlaynCopy {
     sampleBadge: string;
     startBtn: string;
     sampleBtn: string;
+    previewLabel: string;
+    plainExplanationPrefix: string;
+    plainExplanationBody: string;
+    previewQuestion: string;
+    trustFooterLeft: string;
   };
   inputCard: {
     sectionLabel: string;
@@ -38,6 +44,7 @@ export interface PlaynCopy {
     categories: Record<ContractCategory, string>;
     mockModeBannerTitle: string;
     mockModeBannerBody: string;
+    mockChipAction: string;
     realUploadWarningBanner: string;
     maskingWarning: string;
     piiAutoBadge: (totalCount: number, details: string) => string;
@@ -79,6 +86,7 @@ export interface PlaynCopy {
     };
     jurisdictionLabel: string;
     jurisdictionValue: string;
+    analyzeBtnLoadedMock: string;
     analyzeBtnText: string;
     analyzeBtnFile: string;
     analyzeBtnLocked: string;
@@ -86,6 +94,9 @@ export interface PlaynCopy {
     consentRequiredHint: string;
     analyzeDisclaimer: string;
     loadingSteps: readonly [string, string, string];
+    loadingSampleHeadline: string;
+    loadingSampleNote: string;
+    loadingDefaultNote: string;
     ruleEngineFlaggedStatus: (flaggedCount: number) => string;
     ruleEngineCleanStatus: (totalClauses: number) => string;
   };
@@ -144,6 +155,8 @@ export interface PlaynCopy {
   };
   footer: {
     disclaimer: string;
+    aboutLink: string;
+    contactLink: string;
     disclaimerLink: string;
     privacyLink: string;
     feedbackLink: string;
@@ -169,7 +182,7 @@ export interface PlaynCopy {
   };
 }
 
-export const COPY: PlaynCopy = {
+export const COPY_KO: PlaynCopy = {
   brandSub: BRAND.brandNameKo,
   subtitle: BRAND.tagline,
   hero: {
@@ -201,7 +214,7 @@ export const COPY: PlaynCopy = {
   },
   intro: {
     dialogLabel: `${BRAND.brandName} 시작 화면`,
-    eyebrow: '16–24세 첫 계약서 모의 체험 · 한국어 전용',
+    eyebrow: '16–24세 첫 계약서 모의 체험 · 한국어 / English',
     headline: '서명 전에 한 번만,\n어려운 계약서를 쉬운 말로.',
     subline:
       '알바·자취·프리랜서 첫 계약서 속 법령상 확인이 필요한 항목을 쉬운 말로 풀어보고, 정중한 확인 질문 초안까지 연습해 보세요.',
@@ -209,6 +222,13 @@ export const COPY: PlaynCopy = {
     sampleBadge: '법령상 확인 필요',
     startBtn: '계약서 확인 화면 열기',
     sampleBtn: '모의 계약서로 먼저 체험하기',
+    previewLabel: 'SAMPLE · 원룸 임대차 특약',
+    plainExplanationPrefix: '쉬운 말 풀이:',
+    plainExplanationBody:
+      '만기일에 보증금을 바로 돌려받지 못할 수 있어, 반환 기준을 서명 전에 꼭 확인해야 해요.',
+    previewQuestion:
+      '“확인 차 여쭙니다. 계약 만료일에 새 세입자 여부와 관계없이 보증금이 반환되는지 확인 부탁드려요.”',
+    trustFooterLeft: '전송 전 개인정보 가림 미리보기 · 자체 서버 미저장',
   },
   inputCard: {
     sectionLabel: '계약서 확인',
@@ -223,6 +243,7 @@ export const COPY: PlaynCopy = {
     mockModeBannerTitle: '현재는 무료 모의 계약서 체험 모드로 운영 중입니다',
     mockModeBannerBody:
       '유료 API 보안 등급 확인 전까지 실제 개인 계약서 업로드는 잠시 제한되어 있습니다. 개인정보 걱정 없이 아래 4종 모의 계약서로 먼저 체험해 보세요.',
+    mockChipAction: '체험',
     realUploadWarningBanner:
       '실제 계약서 입력 전 본인과 상대방(사업주·임대인 등 제3자)의 실명·주민번호·연락처·계좌번호·상세주소를 반드시 가려 주세요. 입력 내용은 자체 서버에 저장되지 않습니다.',
     maskingWarning:
@@ -293,7 +314,8 @@ export const COPY: PlaynCopy = {
       network: '네트워크 연결을 확인하고 다시 시도해 주세요.',
     },
     jurisdictionLabel: '적용 참고 기준',
-    jurisdictionValue: '대한민국 법령 참고 기준 (한국어 전용)',
+    jurisdictionValue: '대한민국 법령 참고 기준 (한국어)',
+    analyzeBtnLoadedMock: '불러온 모의 계약서 확인하기',
     analyzeBtnText: '가림 미리보기 확인 후 분석하기',
     analyzeBtnFile: '가림 확인 완료 · 파일 분석하기',
     analyzeBtnLocked: '필수 동의 2건을 모두 체크해 주세요',
@@ -306,6 +328,11 @@ export const COPY: PlaynCopy = {
       '법령상 확인이 필요한 항목을 대조하고 있어요...',
       '정중한 확인 질문 초안을 정리하고 있어요...',
     ],
+    loadingSampleHeadline:
+      '모의 계약서 조항을 꼼꼼히 확인하고 있어요 (보통 5~10초 정도 걸려요)',
+    loadingSampleNote: '좌측 입력창 내용은 그대로 유지된 채로 확인 중이에요.',
+    loadingDefaultNote:
+      '보통 5~10초 정도 걸려요. 화면을 닫지 말고 잠시만 기다려 주세요.',
     ruleEngineFlaggedStatus: (flaggedCount) =>
       `1차 규칙 점검 완료 · 확인 필요 후보 ${flaggedCount}건을 중심으로 정리 중...`,
     ruleEngineCleanStatus: (totalClauses) =>
@@ -393,7 +420,9 @@ export const COPY: PlaynCopy = {
     ctaBtn: '피드백 남기기',
   },
   footer: {
-    disclaimer: `${BRAND.disclaimerShort}`,
+    disclaimer: BRAND.disclaimerShort,
+    aboutLink: '소개',
+    contactLink: '문의',
     disclaimerLink: '면책 고지',
     privacyLink: '개인정보 처리방침',
     feedbackLink: '피드백',
@@ -468,3 +497,325 @@ export const COPY: PlaynCopy = {
     privacyPageLinkLabel: '개인정보 처리방침 전용 페이지(/privacy)에서 전체 보기',
   },
 };
+
+export const COPY_EN: PlaynCopy = {
+  brandSub: 'Plain Contract Check',
+  subtitle: BRAND.taglineEn,
+  hero: {
+    eyebrow: 'First-Time Contract Mock Practice · South Korean Law Reference',
+    subtitle:
+      'Break down confusing clauses in part-time job, studio lease, and freelance contracts into plain English with polite follow-up question drafts.',
+    tocTitle: 'What Playn helps you check before signing',
+    stepsLabel: 'Pre-signing checklist flow',
+    steps: [
+      {
+        step: '01',
+        title: 'Separate clauses worth verifying from vague wording',
+        detail:
+          'Side-by-side quotes highlight provisions that merit a second look against South Korean statutory baselines (Labor Standards Act, Housing Lease Protection Act, and more).',
+      },
+      {
+        step: '02',
+        title: 'Translate dense contract wording into plain English',
+        detail:
+          'Key terms like probation pay, break times, security deposits, repair costs, revision limits, and auto-renewals are explained in 1–2 everyday sentences.',
+      },
+      {
+        step: '03',
+        title: 'Ready-to-copy polite confirmation questions',
+        detail:
+          'Start conversations smoothly with gentle "Just to double-check..." phrasing so misunderstandings can be cleared up before you sign.',
+      },
+    ],
+  },
+  intro: {
+    dialogLabel: `${BRAND.brandName} Welcome Screen`,
+    eyebrow: 'First-Time Korean Contract Helper · KR / EN',
+    headline: 'Read tricky clauses\nin plain words before you sign.',
+    subline:
+      'Explore mock part-time job, studio lease, and freelance contracts in plain English, check verified Korean statutes, and copy polite question drafts.',
+    sampleQuote: '“Security deposit is returned only after a new tenant moves in.”',
+    sampleBadge: 'Check Needed',
+    startBtn: 'Open Contract Checker',
+    sampleBtn: 'Try a Mock Contract First',
+    previewLabel: 'SAMPLE · Studio Lease Special Clause',
+    plainExplanationPrefix: 'Plain explanation:',
+    plainExplanationBody:
+      'You might not get your deposit back on your move-out date, so confirm the return timing clearly before signing.',
+    previewQuestion:
+      '“Just to double-check, will the deposit be returned on the contract end date regardless of whether a new tenant has moved in?”',
+    trustFooterLeft: 'Pre-send privacy masking preview · Never stored on our servers',
+  },
+  inputCard: {
+    sectionLabel: 'Contract Check',
+    sampleBtn: 'Try Mock Contract',
+    categoryListLabel: 'Choose contract type',
+    categories: {
+      LABOR: 'Part-Time / Labor',
+      LEASE: 'Studio / Lease',
+      FREELANCE: 'Freelance',
+      GENERAL: 'Terms & SaaS',
+    },
+    mockModeBannerTitle: 'Currently running in free mock-contract demo mode',
+    mockModeBannerBody:
+      'Personal contract uploads are temporarily paused until paid API tier verification is complete. Practice safely with the 4 built-in mock contracts below.',
+    mockChipAction: 'Try',
+    realUploadWarningBanner:
+      'Before entering a real contract, mask all personal info (names, ID numbers, phone numbers, bank accounts, and street addresses) for yourself and third parties. Inputs are never stored on our servers.',
+    maskingWarning:
+      'Local browser masking included · IDs, phones, emails, bank accounts (editable before sending)',
+    piiAutoBadge: (totalCount, details) =>
+      `${totalCount} possible PII item(s) detected (${details}) — review in the pre-send preview`,
+    piiLabels: {
+      rrn: 'Resident/Alien ID',
+      phone: 'Phone',
+      email: 'Email',
+      passport: 'Passport No.',
+      bank: 'Bank Account',
+      bizNo: 'Business Reg. No.',
+      partyName: 'Party / Rep. Name',
+      address: 'Address',
+    },
+    piiPreviewShow: 'Preview masking',
+    piiPreviewHide: 'Hide preview',
+    piiPreviewNote:
+      'Automatic masking may miss some details. You can review and edit the full text right before submitting.',
+    txtLoadedToast: (fileName, piiCount) =>
+      piiCount > 0
+        ? `Loaded ${fileName} · ${piiCount} possible PII pattern(s) detected.`
+        : `Loaded text from ${fileName}.`,
+    inputModeListLabel: 'Choose input method',
+    tabText: 'Paste Text',
+    tabFile: 'Photo · PDF · DOCX',
+    textareaLabel: 'Contract text input',
+    textareaHint: 'Paste a full contract or just the clauses you want to check.',
+    charUnit: ' chars',
+    placeholders: {
+      LABOR:
+        'e.g. Article 4 (Pay) Overtime and night work are included in the base hourly wage.\nArticle 5 (Resignation) Leaving without 30 days’ notice forfeits wages...\n\nPaste part-time or employment clauses to check.',
+      LEASE:
+        'e.g. Special Clause: All repair costs for the boiler, A/C, and plumbing are paid by the tenant...\n\nPaste studio or lease clauses to check.',
+      FREELANCE:
+        'e.g. Article 3 (Revisions) Additional revisions are unlimited at the client’s discretion...\n\nPaste freelance or service agreement clauses to check.',
+      GENERAL:
+        'e.g. Article 3 (Billing) Subscriptions renew yearly and require registered mail 60 days ahead to cancel...\n\nPaste terms of service or general contract clauses to check.',
+    },
+    dropzoneMain: 'Upload contract photo (JPG/PNG), PDF, or Word (.docx)',
+    dropzoneSub: 'PDF up to 3MB · DOCX text extracted in your browser · Drafts recommended',
+    selectFileBtn: 'Select Photo · PDF · DOCX',
+    dropzoneChip:
+      'Save legacy .doc or .hwp files as .docx or PDF before uploading',
+    photoPdfMaskingNotice: BRAND.photoPdfMaskingNoticeEn,
+    docxExtracting: 'Extracting text from .docx...',
+    extractedFileBadge: 'Extracted',
+    removeExtractedFileAria: 'Clear loaded file indicator',
+    pdfReady: 'Ready to check',
+    changeFileBtn: 'Choose another file',
+    removeBtn: 'Remove',
+    removePdfAria: 'Remove selected PDF file',
+    previewAlt: 'Preview of uploaded contract',
+    errors: {
+      hwp: '.doc and .hwp files are not supported. Save as .docx or PDF first.',
+      word: '.doc and .hwp files are not supported. Save as .docx or PDF first.',
+      docxParse:
+        'Could not read text from the .docx file. Copy and paste the text or save it as a PDF.',
+      heic: 'HEIC files cannot be previewed directly. Convert to JPG or PNG first.',
+      pdfTooLarge:
+        'PDF files must be 3MB or smaller. For larger files, copy and paste the text instead.',
+      unsupported:
+        'Only images (JPG/PNG/WEBP), PDF, Word (.docx), and TXT files are supported.',
+      imageTooLarge:
+        'Image size exceeds 20MB. Please upload an image under 20MB.',
+      missingFile: 'Please select a contract photo or PDF file to check.',
+      network: 'Please check your internet connection and try again.',
+    },
+    jurisdictionLabel: 'Reference Standard',
+    jurisdictionValue: 'South Korean Law Reference (EN output)',
+    analyzeBtnLoadedMock: 'Check Loaded Mock Contract',
+    analyzeBtnText: 'Review Masking & Check',
+    analyzeBtnFile: 'Masking Confirmed · Check File',
+    analyzeBtnLocked: 'Please check both required consents',
+    analyzeBtnMockOnly: 'Mock contract demo only right now',
+    consentRequiredHint:
+      'Please review and check both privacy collection and cross-border transfer consents.',
+    analyzeDisclaimer: `${BRAND.brandName} is ${BRAND.disclaimerShortEn.toLowerCase()}. Always consult a licensed professional before signing.`,
+    loadingSteps: [
+      'Reading each clause carefully (usually takes 5–10 seconds)',
+      'Matching against verified South Korean statutory references...',
+      'Preparing polite follow-up question drafts...',
+    ],
+    loadingSampleHeadline:
+      'Checking mock contract clauses carefully (usually 5–10 seconds)',
+    loadingSampleNote: 'Your text on the left stays untouched while checking.',
+    loadingDefaultNote:
+      'This usually takes 5–10 seconds. Please keep this tab open.',
+    ruleEngineFlaggedStatus: (flaggedCount) =>
+      `Rule pre-check complete · reviewing ${flaggedCount} flagged candidate(s)...`,
+    ruleEngineCleanStatus: (totalClauses) =>
+      `Rule pre-check complete · reviewing ${totalClauses} paragraph(s)...`,
+  },
+  report: {
+    sectionLabel: 'Contract Check Report',
+    guideSectionLabel: 'Check Notice',
+    sampleBadge: 'Mock Contract Result',
+    frameworkBadgePrefix: 'Reference',
+    overall: {
+      DANGER: {
+        label: 'Check Needed',
+        headline: 'Some clauses are worth checking carefully before signing',
+      },
+      WARNING: {
+        label: 'Worth Asking',
+        headline: 'A few details are vague or worth confirming ahead of time',
+      },
+      SAFE: {
+        label: 'No Major Flags',
+        headline: 'No major items stood out for immediate follow-up',
+      },
+    },
+    summaryQuickCount: (high, medium) =>
+      `${high} check needed · ${medium} reference`,
+    copyAllBtn: 'Copy All Question Drafts',
+    copyAllDoneBtn: 'Copied All ✓',
+    copyAllSuccessToast: (count) =>
+      `Copied ${count} question draft(s) to clipboard.`,
+    copyAllFailToast: 'Copy failed. Please select and copy each message manually.',
+    shareBtn: 'Share with a Friend',
+    shareDoneBtn: 'Link Copied ✓',
+    shareCopiedToast: 'Share link and message copied to clipboard.',
+    shareFailToast: 'Could not copy share message. Please copy the page URL directly.',
+    shareMessage: (url) =>
+      `${BRAND.taglineEn} — practice reading Korean part-time job and studio lease contracts with ${BRAND.brandName}: ${url}`,
+    progressBarAria: (high, medium, low) =>
+      `${high} check needed, ${medium} reference, ${low} standard items`,
+    riskLabels: {
+      HIGH: 'Check Needed',
+      MEDIUM: 'Reference',
+      LOW: 'Standard',
+    },
+    inlineDisclaimerPrefix: 'Note:',
+    inlineDisclaimerBody: BRAND.disclaimerFullEn,
+    clausesSortMeta: (count) => `Sorted by priority · ${count}`,
+    emptyClauses: 'No specific clauses stood out for extra follow-up.',
+    nonOkGuidance: {
+      UNREADABLE:
+        'The text was hard to read. Please take a sharper photo or paste the text directly.',
+      NOT_A_CONTRACT:
+        'This does not look like a contract or terms document. Please check the file content.',
+    },
+    clause: {
+      needsReview: 'Closer Check',
+      originalQuoteLabel: 'Original Clause',
+      explanationLabel: 'Plain Explanation',
+    },
+    messageGen: {
+      heading: 'What to Ask',
+      tablistLabel: 'Choose question tone',
+      politeLabel: 'Polite Check-In (Default)',
+      politeHint: 'Gentle double-check wording',
+      firmLabel: 'Clear Written Request',
+      firmHint: 'Asks clearly for terms in writing',
+      copyBtn: 'Copy Script',
+      copiedBtn: 'Copied ✓',
+      copySuccessToast: 'Copied to clipboard.',
+      copyFailToast: 'Please copy the text manually.',
+    },
+    resetNewBtn: 'Check Another Contract',
+    resetEditBtn: 'Back to Input',
+    interestCta: {
+      buttonLabel: 'Detailed Report & Situation Guides (Coming Soon)',
+      noticeText:
+        'We are preparing detailed reports and situation-specific guides. Thank you for showing interest!',
+    },
+  },
+  feedback: {
+    sectionLabel: 'Anonymous Beta Feedback',
+    title: 'Was anything confusing or missing in English mode?',
+    description:
+      'Share quick anonymous feedback via our English-only form to help us improve Playn.',
+    ctaBtn: 'Send English Feedback',
+  },
+  footer: {
+    disclaimer: BRAND.disclaimerShortEn,
+    aboutLink: 'About',
+    contactLink: 'Contact',
+    disclaimerLink: 'Disclaimer',
+    privacyLink: 'Privacy',
+    feedbackLink: 'Feedback (EN)',
+  },
+  legalModal: {
+    title: `${BRAND.brandName} Usage & Privacy Notice`,
+    subtitle: 'Please review the terms below for safe use of Playn.',
+    closeAria: 'Close notice modal',
+    tablistLabel: 'Disclaimer and privacy tabs',
+    tabDisclaimer: 'Disclaimer & Scope',
+    tabPrivacy: 'Privacy & Cross-Border Notice',
+    confirmBtn: 'Got it',
+    disclaimerHeading: 'AI Reading Helper Disclaimer',
+    disclaimerIntro: `Please keep the following in mind when using ${BRAND.brandName}'s reference explanations.`,
+    disclaimerSections: [
+      {
+        title: '1. Nature of the Service (Not Legal Advice)',
+        body: BRAND.disclaimerFullEn,
+      },
+      {
+        title: '2. Limits on Accuracy & Updates',
+        body: 'AI explanations may contain errors, omissions, or lag behind recent statutory updates or court rulings. Verbal agreements and workplace/housing realities are not reflected.',
+      },
+      {
+        title: '3. User Responsibility',
+        body: 'Use explanations and question drafts strictly as reference material. Final decisions on signing, editing, canceling, or resolving disputes belong to you and qualified professionals.',
+      },
+    ],
+    privacyHeading: 'Privacy & Cross-Border Transfer Notice',
+    privacyIntro:
+      'How submitted documents are handled, including statutory cross-border disclosures under South Korea’s Personal Information Protection Act Article 28-8(2).',
+    privacySectionsTop: [
+      {
+        title: '1. Collection, Use & Deletion',
+        body: 'No account is required. Contract text, images, and PDFs are never stored in Playn’s own database or file storage and are discarded from memory once the response is generated.',
+      },
+      {
+        title: '2. Auto-Masking Limits & Third-Party Privacy',
+        body: 'Browser auto-masking replaces common patterns (ID numbers, phones, emails, bank accounts) but may miss some details. Please manually check and remove names, addresses, and IDs for yourself and third parties (employers, landlords, agents) in the pre-send preview. Photos and PDFs may not be auto-redacted.',
+      },
+      {
+        title: '3. Under-14 Restriction',
+        body: BRAND.under14NoticeEn,
+      },
+    ],
+    crossBorderTitle: '4. Cross-Border Data Transfer Notice (PIPA Art. 28-8(2))',
+    crossBorderBasis: 'Legal basis: PIPA Art. 28-8(1)(1) (Separate informed consent)',
+    crossBorderRows: [
+      {
+        label: '1. Data Transferred',
+        value:
+          'Contract text, photos, or PDFs directly submitted by the user (including any unmasked personal data of the user or third parties).',
+      },
+      {
+        label: '2. Destination, Timing & Method',
+        value: `${BRAND.crossBorderCountryEn} / transmitted in real time over encrypted HTTPS API when you run a check.`,
+      },
+      {
+        label: '3. Recipient & Contact',
+        value: BRAND.googlePrivacyContactEn,
+      },
+      {
+        label: '4. Purpose & Retention Period',
+        value: BRAND.crossBorderRetentionEn,
+      },
+      {
+        label: '5. How to Refuse & Effect',
+        value:
+          'Leave the required cross-border consent checkbox unchecked to refuse. Personal contract AI checks will be unavailable, though built-in mock contracts remain usable.',
+      },
+    ],
+    privacyPageLinkLabel: 'View full Privacy Policy (/privacy)',
+  },
+};
+
+export const COPY: PlaynCopy = COPY_KO;
+
+export function getCopy(lang: UiLang = 'ko'): PlaynCopy {
+  return lang === 'en' ? COPY_EN : COPY_KO;
+}

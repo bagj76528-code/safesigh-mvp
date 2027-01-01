@@ -3,6 +3,7 @@ import type {
   ClauseCheckCard,
   ContractAnalysisResult,
   ContractCategory,
+  UiLang,
 } from '@/types/contract';
 
 export type MockDrillId = 'cafe-labor' | 'studio-lease' | 'senior-telecom';
@@ -175,7 +176,7 @@ export const MOCK_CONTRACTS: readonly MockContractDrill[] = [
             '특약 제2조(수선 비용 부담) 입주 후 발생하는 보일러, 배관 누수, 에어컨 등 모든 시설 고장 및 노후 수리비는 원인에 관계없이 임차인이 전액 부담한다.',
           reasonPlain:
             '전구 교체 같은 작은 소모품이 아니라 보일러·배관·노후 고장까지 세입자가 모두 내도록 적혀 있어요. 큰 수리비는 누가 부담하는지 서명 전 분명히 나누는 게 좋아요.',
-          lawIds: ['HLPA_10'],
+          lawIds: ['CIVIL_623', 'HLPA_10'],
           confidence: '보통',
           questionScript:
             '집주인분(중개사님), 확인 차 여쭙니다. 보일러나 배관 누수처럼 오래되어 생기는 주요 시설 수리는 집주인분께서 부담하고, 소모품만 제가 관리하는 방식으로 문구를 정리할 수 있을까요?',
@@ -304,12 +305,293 @@ export const MOCK_CONTRACTS: readonly MockContractDrill[] = [
   },
 ] as const;
 
+export const MOCK_CONTRACTS_EN: readonly MockContractDrill[] = [
+  {
+    id: 'cafe-labor',
+    category: 'LABOR',
+    targetMode: 'standard',
+    badge: 'Part-Time Drill · 3 Traps',
+    title: 'First Cafe Part-Time Job Contract',
+    subtitle: 'Probation pay cut under 1 year · Late fine · Missing break time',
+    documentTitle: 'Part-Time Cafe Employment Contract (Mock)',
+    trapCount: 3,
+    summary:
+      'This mock contract includes 3 items worth double-checking before signing: a probation pay cut on a 6-month term, a fixed late fine deducted from wages, and no listed break time. For reference only — not legal advice.',
+    clauses: [
+      {
+        id: 'cafe-1',
+        heading: 'Article 1 (Workplace & Duties)',
+        text: 'The employee will work at the Playn Coffee main store, handling beverage preparation, cashier service, and store upkeep.',
+        isTrap: false,
+        normalFeedback:
+          'This is a standard clause describing the workplace and basic duties. Tap other clauses to inspect them too.',
+      },
+      {
+        id: 'cafe-2',
+        heading: 'Article 2 (Term & Probation Wage)',
+        text: 'The contract term is 6 months. During the first 3 months of probation, the employee will receive 90% of this year’s statutory minimum hourly wage.',
+        isTrap: true,
+        card: {
+          id: 'cafe-card-1',
+          badge: '확인 필요',
+          clauseTitle: 'Probation Minimum Wage Cut on a Sub-1-Year Contract',
+          quote:
+            'Article 2 (Term & Probation Wage) The contract term is 6 months. During the first 3 months of probation, the employee will receive 90% of this year’s statutory minimum hourly wage.',
+          reasonPlain:
+            'In South Korea, if the contract term is shorter than 1 year, a probation period generally cannot pay less than the full statutory minimum wage. Check whether the hourly rate meets the full minimum wage before signing.',
+          lawIds: ['MWA_06', 'LSA_17'],
+          confidence: '높음',
+          questionScript:
+            'Just to double-check, since this contract term is 6 months, could we confirm whether the full statutory minimum wage applies during the 3-month probation period?',
+          riskLevel: 'HIGH',
+        },
+      },
+      {
+        id: 'cafe-3',
+        heading: 'Article 3 (Work Hours & Breaks)',
+        text: 'Work is 5 days per week, 6 hours per day from 1:00 PM to 7:00 PM. (No separate break time is stated.)',
+        isTrap: true,
+        card: {
+          id: 'cafe-card-2',
+          badge: '확인 필요',
+          clauseTitle: 'Missing Break Time for a 6-Hour Shift',
+          quote:
+            'Article 3 (Work Hours & Breaks) Work is 5 days per week, 6 hours per day from 1:00 PM to 7:00 PM. (No separate break time is stated.)',
+          reasonPlain:
+            'Working 4 hours or more requires at least a 30-minute break during the shift, and that break should be written clearly in the contract. Ask when the break happens and have it added.',
+          lawIds: ['LSA_54', 'LSA_17'],
+          confidence: '높음',
+          questionScript:
+            'Just to double-check, for a 6-hour shift, when would the 30-minute break take place, and could we write that break time into the contract?',
+          riskLevel: 'HIGH',
+        },
+      },
+      {
+        id: 'cafe-4',
+        heading: 'Article 4 (Lateness Deductions)',
+        text: 'If the employee arrives late without prior notice, a fixed fine of KRW 10,000 per incident will be automatically deducted from wages.',
+        isTrap: true,
+        card: {
+          id: 'cafe-card-3',
+          badge: '확인 필요',
+          clauseTitle: 'Fixed KRW 10,000 Late Fine Deducted from Wages',
+          quote:
+            'Article 4 (Lateness Deductions) If the employee arrives late without prior notice, a fixed fine of KRW 10,000 per incident will be automatically deducted from wages.',
+          reasonPlain:
+            'Pre-setting a fixed fine like KRW 10,000 per late arrival may conflict with Korean Labor Standards rules prohibiting predetermined penalties and arbitrary wage deductions. Check if pay is adjusted strictly by unworked minutes instead.',
+          lawIds: ['LSA_20', 'LSA_43'],
+          confidence: '높음',
+          questionScript:
+            'Just to double-check, would a flat KRW 10,000 deduction actually apply for lateness, or could we clarify that wages are adjusted only for the actual time not worked?',
+          riskLevel: 'HIGH',
+        },
+      },
+      {
+        id: 'cafe-5',
+        heading: 'Article 5 (Payday)',
+        text: 'Wages are tallied through the end of each month and transferred on the 10th of the following month to the employee’s own bank account.',
+        isTrap: false,
+        normalFeedback:
+          'A standard clause clearly stating a regular payday and direct transfer to the worker’s account.',
+      },
+    ],
+  },
+  {
+    id: 'studio-lease',
+    category: 'LEASE',
+    targetMode: 'standard',
+    badge: 'Housing Drill · 3 Traps',
+    title: 'First Studio Apartment Lease',
+    subtitle: 'No address registration · All repair costs · 1-year renewal waiver',
+    documentTitle: 'Studio Monthly Lease Agreement (Mock)',
+    trapCount: 3,
+    summary:
+      'This mock lease contains 3 special terms that directly affect your security deposit and stay: blocking address registration, shifting all repair costs to the tenant, and waiving the statutory renewal right. For reference only — not legal advice.',
+    clauses: [
+      {
+        id: 'lease-1',
+        heading: 'Article 1 (Deposit & Monthly Rent)',
+        text: 'The security deposit is KRW 10,000,000, and monthly rent of KRW 550,000 is transferred on the 25th of each month to the landlord’s designated account.',
+        isTrap: false,
+        normalFeedback:
+          'Basic deposit and rent terms. Pay close attention to the special clauses below.',
+      },
+      {
+        id: 'lease-2',
+        heading: 'Special Clause 1 (Address Registration Ban)',
+        text: 'Considering the landlord’s tax situation, the tenant agrees not to file move-in registration (jeonip-singo) or obtain a fixed date stamp (hwakjeong-ilja).',
+        isTrap: true,
+        card: {
+          id: 'lease-card-1',
+          badge: '확인 필요',
+          clauseTitle: 'Ban on Move-In Registration & Fixed Date Stamp',
+          quote:
+            'Special Clause 1 (Address Registration Ban) Considering the landlord’s tax situation, the tenant agrees not to file move-in registration (jeonip-singo) or obtain a fixed date stamp (hwakjeong-ilja).',
+          reasonPlain:
+            'Without move-in registration and a fixed date stamp, it becomes much harder to protect your security deposit if the home is sold or auctioned. Always confirm why this clause is there before signing a residential lease.',
+          lawIds: ['HLPA_03', 'HLPA_03_2', 'HLPA_10'],
+          confidence: '높음',
+          questionScript:
+            'Just to double-check, this special clause restricts move-in registration and a fixed date stamp. Could we adjust it so I can register the residence to protect my deposit?',
+          riskLevel: 'HIGH',
+        },
+      },
+      {
+        id: 'lease-3',
+        heading: 'Special Clause 2 (All Repair Costs on Tenant)',
+        text: 'The tenant pays 100% of all repair and aging replacement costs after move-in, including the boiler, leaking pipes, and air conditioner, regardless of cause.',
+        isTrap: true,
+        card: {
+          id: 'lease-card-2',
+          badge: '확인 필요',
+          clauseTitle: 'All Aging & Major Repair Costs Shifted to Tenant',
+          quote:
+            'Special Clause 2 (All Repair Costs on Tenant) The tenant pays 100% of all repair and aging replacement costs after move-in, including the boiler, leaking pipes, and air conditioner, regardless of cause.',
+          reasonPlain:
+            'This shifts not just small consumables like lightbulbs, but also major structural or aging failures like boilers and leaks, onto the tenant. Clarify who covers major repairs before signing.',
+          lawIds: ['CIVIL_623', 'HLPA_10'],
+          confidence: '보통',
+          questionScript:
+            'Just to double-check, could we specify that major aging repairs like the boiler or pipe leaks are handled by the landlord, while minor consumables are my responsibility?',
+          riskLevel: 'HIGH',
+        },
+      },
+      {
+        id: 'lease-4',
+        heading: 'Special Clause 3 (1-Year Cap & Renewal Waiver)',
+        text: 'The lease term is strictly limited to 1 year, and the tenant waives any claim to a 2-year stay or statutory contract renewal request under any circumstance.',
+        isTrap: true,
+        card: {
+          id: 'lease-card-3',
+          badge: '확인 필요',
+          clauseTitle: 'Strict 1-Year Limit & Pre-Waived Renewal Right',
+          quote:
+            'Special Clause 3 (1-Year Cap & Renewal Waiver) The lease term is strictly limited to 1 year, and the tenant waives any claim to a 2-year stay or statutory contract renewal request under any circumstance.',
+          reasonPlain:
+            'South Korea’s Housing Lease Protection Act generally protects a 2-year baseline term and a one-time renewal request right. Clauses asking you to waive those rights in advance should be verified carefully.',
+          lawIds: ['HLPA_04', 'HLPA_06_3', 'HLPA_10'],
+          confidence: '높음',
+          questionScript:
+            'Just to double-check, if I wish to stay past the first year, could we review how statutory renewal works and adjust the advance waiver wording?',
+          riskLevel: 'HIGH',
+        },
+      },
+      {
+        id: 'lease-5',
+        heading: 'Article 5 (Maintenance Fee Breakdown)',
+        text: 'The monthly KRW 70,000 maintenance fee covers shared electricity, building cleaning, and internet; water, electricity, and gas are billed separately by usage.',
+        isTrap: false,
+        normalFeedback:
+          'This clause clearly separates included building items from metered utilities.',
+      },
+    ],
+  },
+  {
+    id: 'senior-telecom',
+    category: 'GENERAL',
+    targetMode: 'senior',
+    badge: 'Easy-Read Drill · 3 Traps',
+    title: 'Telecom & Life-Care Terms Sample',
+    subtitle: 'Silent paid renewal · Heavy early-exit penalty · Limited cancellation',
+    documentTitle: 'Mobile Add-On & Life-Care Terms (Mock)',
+    trapCount: 3,
+    summary:
+      'This mock service agreement includes 3 points worth checking calmly before agreeing: automatic paid billing without notice, an extra KRW 300,000 cancellation penalty, and an in-person-only cancellation rule. For reference only — not legal advice.',
+    clauses: [
+      {
+        id: 'senior-1',
+        heading: 'Article 1 (Service Overview)',
+        text: 'This service provides monthly lost-phone guidance and general lifestyle phone support.',
+        isTrap: false,
+        normalFeedback:
+          'A simple description of what the service offers. Always check the billing and cancellation terms next.',
+      },
+      {
+        id: 'senior-2',
+        heading: 'Article 2 (Silent Paid Renewal After Free Trial)',
+        text: 'Once the first-month free trial ends, KRW 39,000 is automatically withdrawn each month from the registered bank account with no SMS or phone notice.',
+        isTrap: true,
+        card: {
+          id: 'senior-card-1',
+          badge: '확인 필요',
+          clauseTitle: 'KRW 39,000 Auto-Billing Without Prior Notice',
+          quote:
+            'Article 2 (Silent Paid Renewal After Free Trial) Once the first-month free trial ends, KRW 39,000 is automatically withdrawn each month from the registered bank account with no SMS or phone notice.',
+          reasonPlain:
+            'Money could be withdrawn every month without any text or phone reminder that the free trial ended. Ask whether they notify you first before charging.',
+          lawIds: ['ATCA_06'],
+          confidence: '높음',
+          questionScript:
+            'Just to double-check, will you send a text or call before the free trial ends? Could we set it so I am not billed automatically unless I confirm?',
+          riskLevel: 'HIGH',
+        },
+      },
+      {
+        id: 'senior-3',
+        heading: 'Article 3 (Early Cancellation Penalty)',
+        text: 'If canceled during the 2-year commitment, the subscriber must pay all remaining monthly fees in full plus an extra KRW 300,000 penalty at once.',
+        isTrap: true,
+        card: {
+          id: 'senior-card-2',
+          badge: '확인 필요',
+          clauseTitle: 'All Remaining Fees + Extra KRW 300,000 Penalty',
+          quote:
+            'Article 3 (Early Cancellation Penalty) If canceled during the 2-year commitment, the subscriber must pay all remaining monthly fees in full plus an extra KRW 300,000 penalty at once.',
+          reasonPlain:
+            'Paying every remaining month plus an extra KRW 300,000 is a very heavy charge. Ask how cancellation fees are calculated and whether it only returns actual discounts received.',
+          lawIds: ['ATCA_08'],
+          confidence: '높음',
+          questionScript:
+            'Just to double-check, if I cancel early, does an extra KRW 300,000 really apply on top of remaining fees? Could you explain the exact calculation in plain terms?',
+          riskLevel: 'HIGH',
+        },
+      },
+      {
+        id: 'senior-4',
+        heading: 'Article 4 (Restricted Cancellation Method)',
+        text: 'Cancellation is accepted only in writing by visiting the Seoul head office in person on weekdays between 10:00 AM and 11:00 AM. Phone and store cancellations are not accepted.',
+        isTrap: true,
+        card: {
+          id: 'senior-card-3',
+          badge: '확인 필요',
+          clauseTitle: 'No Phone Cancellation · 1-Hour Seoul Head-Office Visit Only',
+          quote:
+            'Article 4 (Restricted Cancellation Method) Cancellation is accepted only in writing by visiting the Seoul head office in person on weekdays between 10:00 AM and 11:00 AM. Phone and store cancellations are not accepted.',
+          reasonPlain:
+            'Requiring a one-hour in-person visit in Seoul makes canceling far harder than signing up. Check whether you can cancel by phone or at a nearby store instead.',
+          lawIds: ['ATCA_09'],
+          confidence: '높음',
+          questionScript:
+            'Just to double-check, if I want to cancel later, can I do so by calling customer support or visiting a nearby store?',
+          riskLevel: 'HIGH',
+        },
+      },
+      {
+        id: 'senior-5',
+        heading: 'Article 5 (Billing Statements)',
+        text: 'Monthly charges and payment history are delivered via text message or postal statement.',
+        isTrap: false,
+        normalFeedback:
+          'A standard clause explaining how monthly billing statements are sent.',
+      },
+    ],
+  },
+] as const;
+
+export function getMockContracts(
+  lang: UiLang = 'ko',
+): readonly MockContractDrill[] {
+  return lang === 'en' ? MOCK_CONTRACTS_EN : MOCK_CONTRACTS;
+}
+
 export function findMockContractById(
   rawId: string | null | undefined,
+  lang: UiLang = 'ko',
 ): MockContractDrill | null {
   if (!rawId) return null;
   const normalized = rawId.trim().toLowerCase();
-  return MOCK_CONTRACTS.find((item) => item.id === normalized) ?? null;
+  const list = getMockContracts(lang);
+  return list.find((item) => item.id === normalized) ?? null;
 }
 
 export function getMockContractFullText(mock: MockContractDrill): string {
@@ -321,6 +603,7 @@ export function getMockContractFullText(mock: MockContractDrill): string {
 
 export function buildMockAnalysisResult(
   mock: MockContractDrill,
+  lang: UiLang = 'ko',
 ): ContractAnalysisResult {
   const cards: ClauseCheckCard[] = mock.clauses
     .map((clause) => clause.card)
@@ -338,8 +621,9 @@ export function buildMockAnalysisResult(
     readability: 'ok',
     overallStatus: highCount > 0 ? 'DANGER' : mediumCount > 0 ? 'WARNING' : 'SAFE',
     appliedJurisdiction: 'KR',
-    appliedJurisdictionLabel: '대한민국 법령 참고 기준',
-    documentLanguage: 'ko',
+    appliedJurisdictionLabel:
+      lang === 'en' ? 'South Korean Law Reference' : '대한민국 법령 참고 기준',
+    documentLanguage: lang,
     riskCount: { high: highCount, medium: mediumCount, low: 0 },
     summary: mock.summary,
     clauses: cards,

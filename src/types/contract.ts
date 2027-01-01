@@ -17,7 +17,7 @@ export type ClauseBadge = (typeof CLAUSE_BADGES)[number];
 export const CLAUSE_CONFIDENCES = ['높음', '보통', '직접 확인 필요'] as const;
 export type ClauseConfidence = (typeof CLAUSE_CONFIDENCES)[number];
 
-export const UI_LANGS = ['ko'] as const;
+export const UI_LANGS = ['ko', 'en'] as const;
 export type UiLang = (typeof UI_LANGS)[number];
 
 export const ANALYSIS_MODES = ['default', 'senior'] as const;
@@ -89,6 +89,13 @@ export function isAnalysisStatus(value: unknown): value is AnalysisStatus {
   return (
     typeof value === 'string' &&
     (ANALYSIS_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+export function isUiLang(value: unknown): value is UiLang {
+  return (
+    typeof value === 'string' &&
+    (UI_LANGS as readonly string[]).includes(value)
   );
 }
 
@@ -190,6 +197,8 @@ export interface AnalyzeRequest {
   category?: ContractCategory;
   /** 분석 모드 ('default' | 'senior', 기본값 'default') */
   mode?: AnalysisMode;
+  /** UI 및 출력 언어 ('ko' | 'en', 기본값 'ko') */
+  uiLang?: UiLang;
   /** 모의 계약서 체험 요청 여부 */
   isMockSample?: boolean;
   contractText?: string;

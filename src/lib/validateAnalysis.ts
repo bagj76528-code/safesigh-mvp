@@ -13,6 +13,7 @@ import {
   type OverallStatus,
   type ReadabilityStatus,
   type RiskCount,
+  type UiLang,
   type UnreadableReason,
 } from '@/types/contract';
 
@@ -39,6 +40,11 @@ const FORBIDDEN_COPY_REPLACEMENTS: ReadonlyArray<readonly [RegExp, string]> = [
   [/무효(?:입니다|일\s*수\s*있습니다|에\s*해당|화|인|적)?/g, '법령 기준과 다를 수 있음'],
   [/법률\s*판단/g, '법령 참고 확인'],
   [/3초\s*만/g, '서명 전에 한 번만'],
+  [/\b(?:illegal|unlawful)\b/gi, 'worth checking against statutory standards'],
+  [/\bvoid\b/gi, 'may conflict with statutory standards'],
+  [/\btoxic\s+clauses?\b/gi, 'clauses worth checking'],
+  [/\blegal\s+judgment\b/gi, 'statutory reference check'],
+  [/\bdangerous\b/gi, 'worth checking carefully'],
 ];
 
 function truncateSafely(text: string, maxChars: number): string {
@@ -129,6 +135,7 @@ export function validateAndNormalizeAnalysis(
   raw: unknown,
   mode: AnalysisMode = 'default',
   pageCount = 0,
+  uiLang: UiLang = 'ko',
 ): ContractAnalysisResult | null {
   if (!isRecord(raw)) return null;
 
@@ -184,12 +191,23 @@ export function validateAndNormalizeAnalysis(
         ).sort((a, b) => a - b)
       : undefined;
 
+  const isEn = uiLang === 'en';
+  const jurisdictionLabel = isEn
+    ? 'South Korean Law Reference'
+    : '대한민국 법령 참고 기준';
+
   const fallbackSummary =
     status === 'UNREADABLE'
-      ? '글자를 읽기 어려웠어요. 더 선명하게 다시 촬영하거나 텍스트로 입력해 주세요.'
+      ? isEn
+        ? 'The text was hard to read. Please take a clearer photo or paste the text directly.'
+        : '글자를 읽기 어려웠어요. 더 선명하게 다시 촬영하거나 텍스트로 입력해 주세요.'
       : status === 'NOT_A_CONTRACT'
-        ? '계약서나 약관으로 보이지 않아요. 문서 내용을 다시 확인해 주세요.'
-        : '계약서 주요 확인 항목을 정리했습니다. 참고용 정보이며 법률 자문이 아닙니다.';
+        ? isEn
+          ? 'This does not look like a contract or terms document. Please check the content.'
+          : '계약서나 약관으로 보이지 않아요. 문서 내용을 다시 확인해 주세요.'
+        : isEn
+          ? 'Key contract clauses have been summarized for reference. This is not legal advice.'
+          : '계약서 주요 확인 항목을 정리했습니다. 참고용 정보이며 법률 자문이 아닙니다.';
 
   const sanitizedSummary =
     typeof raw.summary === 'string'
@@ -207,8 +225,8 @@ export function validateAndNormalizeAnalysis(
       ...(unreadableReason ? { unreadableReason } : {}),
       overallStatus: 'WARNING',
       appliedJurisdiction: 'KR',
-      appliedJurisdictionLabel: '대한민국 법령 참고 기준',
-      documentLanguage: 'ko',
+      appliedJurisdictionLabel: jurisdictionLabel,
+      documentLanguage: uiLang,
       riskCount: { high: 0, medium: 0, low: 0 },
       summary,
       clauses: [],
@@ -266,7 +284,9 @@ export function validateAndNormalizeAnalysis(
       (rawQuestion
         ? sanitizeOutputText(rawQuestion, MAX_FIELD_CHARS)
         : '') ||
-      '확인 차 여쭙니다. 이 조항의 구체적인 기준과 적용 조건을 한 번 설명해 주실 수 있을까요?';
+      (isEn
+        ? 'Just to double-check, could you explain the specific criteria and how this clause applies?'
+        : '확인 차 여쭙니다. 이 조항의 구체적인 기준과 적용 조건을 한 번 설명해 주실 수 있을까요?');
 
     const rawFirmQuestion =
       typeof item.firmQuestionScript === 'string' &&
@@ -332,8 +352,8 @@ export function validateAndNormalizeAnalysis(
     readability: 'ok',
     overallStatus: computeOverallStatus(riskCount),
     appliedJurisdiction: 'KR',
-    appliedJurisdictionLabel: '대한민국 법령 참고 기준',
-    documentLanguage: 'ko',
+    appliedJurisdictionLabel: jurisdictionLabel,
+    documentLanguage: uiLang,
     riskCount,
     summary,
     clauses: finalCards,

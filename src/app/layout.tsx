@@ -96,7 +96,7 @@ const STRUCTURED_DATA_JSON_LD = {
         contactType: 'customer support',
         email: BRAND.contactEmail,
         url: `${SITE_URL}/contact`,
-        availableLanguage: ['ko'],
+        availableLanguage: ['ko', 'en'],
       },
       knowsAbout: [
         '대한민국 근로계약서 확인',
@@ -105,6 +105,8 @@ const STRUCTURED_DATA_JSON_LD = {
         '프리랜서·용역 계약서 확인',
         '일반약관 읽기 보조',
         '어르신 큰글씨·음성 계약서 안내',
+        'Korean contract reading helper in plain English',
+        'South Korea Labor Standards Act & Housing Lease Protection Act reference',
       ],
     },
     {
@@ -115,15 +117,16 @@ const STRUCTURED_DATA_JSON_LD = {
       applicationCategory: 'UtilitiesApplication',
       operatingSystem: 'Web, Android, iOS',
       url: SITE_URL,
-      inLanguage: ['ko'],
-      description: `${BRAND.shortDescription} ${BRAND.disclaimerShort}.`,
+      inLanguage: ['ko', 'en'],
+      description: `${BRAND.shortDescription} ${BRAND.shortDescriptionEn}`,
       keywords:
-        'Playn, 플레인, 계약서 확인, 계약서 읽기 보조, 알바 계약서, 원룸 계약서, 근로계약서, 어르신 큰글씨 계약서',
+        'Playn, 플레인, 계약서 확인, 계약서 읽기 보조, 알바 계약서, 원룸 계약서, 근로계약서, 어르신 큰글씨 계약서, Korean contract checker, plain English Korean lease, part-time job contract Korea',
       featureList: [
         '검수된 대한민국 법령 22개 화이트리스트 기반 5단 조항 확인 카드',
         '확인 차 여쭙니다 톤의 정중한 확인 질문 초안 복사',
+        '한국어/English (KR | EN) 전체 UI 및 모의 계약서 전환 지원',
         '개인정보 미저장 및 브라우저 자동 가림·전송 전 미리보기 편집',
-        '어르신 큰글씨·한국어 음성 읽어주기(Easy-Read) 및 가족 공유',
+        '어르신 큰글씨·한국어/영어 음성 읽어주기(Easy-Read) 및 가족 공유',
       ],
       publisher: {
         '@id': `${SITE_URL}/#organization`,

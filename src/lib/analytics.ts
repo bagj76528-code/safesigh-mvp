@@ -246,7 +246,13 @@ export function trackFunnelEvent(
   }
 }
 
-export type AnalyticsFeedbackLocation = 'result_banner' | 'footer';
+export type AnalyticsFeedbackLocation =
+  | 'result_banner'
+  | 'footer'
+  | 'header_en'
+  | 'result_banner_en'
+  | 'footer_en'
+  | 'senior_result_en';
 export type AnalyticsLimitScope = 'minute' | 'daily';
 
 export function trackFeedbackClick(location: AnalyticsFeedbackLocation): void {

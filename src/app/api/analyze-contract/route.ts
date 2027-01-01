@@ -18,11 +18,13 @@ import {
   isContractCategory,
   isSupportedFileMimeType,
   isSupportedImageMimeType,
+  isUiLang,
   type AnalysisMode,
   type ApiErrorResponse,
   type ContractCategory,
   type SupportedFileMimeType,
   type SupportedImageMimeType,
+  type UiLang,
 } from '@/types/contract';
 
 export const maxDuration = 60;
@@ -60,7 +62,14 @@ interface RateLimitedErrorResponse extends ApiErrorResponse {
 function buildRateLimitMessage(
   scope: RateLimitScope,
   dailyLimit: number,
+  uiLang: UiLang = 'ko',
 ): string {
+  if (uiLang === 'en') {
+    if (scope === 'daily') {
+      return `You have reached today's free demo limit (${dailyLimit} checks). Please try again tomorrow.`;
+    }
+    return 'Too many requests. Please wait a moment and try again.';
+  }
   if (scope === 'daily') {
     return `오늘 무료 체험 한도(${dailyLimit}회)를 모두 사용했습니다. 내일 다시 이용해 주세요.`;
   }
@@ -127,13 +136,19 @@ export async function POST(request: NextRequest) {
   }
   const mode: AnalysisMode = isAnalysisMode(body.mode) ? body.mode : 'default';
 
+  if (body.uiLang !== undefined && !isUiLang(body.uiLang)) {
+    return errorResponse('Unsupported language setting.', 400);
+  }
+  const uiLang: UiLang = isUiLang(body.uiLang) ? body.uiLang : 'ko';
+  const isEn = uiLang === 'en';
+
   const clientIp = extractClientIp(request.headers);
   const rateLimit = analyzeRateLimiter.check(clientIp);
 
   if (!rateLimit.allowed) {
     const limitScope: RateLimitScope = rateLimit.limitScope ?? 'minute';
     const payload: RateLimitedErrorResponse = {
-      error: buildRateLimitMessage(limitScope, rateLimit.dailyLimit),
+      error: buildRateLimitMessage(limitScope, rateLimit.dailyLimit, uiLang),
       errorCode: 'RATE_LIMITED',
       limitScope,
       retryAfterSec: rateLimit.retryAfterSec,
@@ -149,7 +164,9 @@ export async function POST(request: NextRequest) {
   if (!apiKey) {
     console.error('[Playn] GEMINI_API_KEY 환경 변수가 설정되지 않았습니다.');
     return errorResponse(
-      '서버 AI 설정이 완료되지 않았습니다. 관리자에게 문의해 주세요.',
+      isEn
+        ? 'Server AI configuration is incomplete. Please contact support.'
+        : '서버 AI 설정이 완료되지 않았습니다. 관리자에게 문의해 주세요.',
       500,
     );
   }
@@ -230,7 +247,9 @@ export async function POST(request: NextRequest) {
 
   if (!realUploadAllowed && !isVerifiedMockSample) {
     return errorResponse(
-      '현재는 모의 계약서 체험 전용 기간입니다. 개인 계약서 업로드는 유료 API 보안 등급 확인 후 열릴 예정이니, 먼저 제공된 모의 계약서로 체험해 보세요.',
+      isEn
+        ? 'Playn is currently in mock-contract demo mode. Personal contract uploads will open after paid API security verification. Please try one of the built-in mock contracts first.'
+        : '현재는 모의 계약서 체험 전용 기간입니다. 개인 계약서 업로드는 유료 API 보안 등급 확인 후 열릴 예정이니, 먼저 제공된 모의 계약서로 체험해 보세요.',
       403,
     );
   }
@@ -456,6 +475,7 @@ export async function POST(request: NextRequest) {
       category,
       parts,
       mode,
+      uiLang,
       hasRuleEngineHints,
       isLongDocumentExcerpt,
       imagePageCount,
@@ -465,13 +485,20 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof AnalysisCoreError) {
       console.error(`[Playn] AnalysisCoreError: ${error.code}`);
-      return errorResponse(error.message, 502);
+      return errorResponse(
+        isEn
+          ? 'Could not parse the AI response. Please try again.'
+          : error.message,
+        502,
+      );
     }
 
     if (isAbortOrTimeoutError(error)) {
       console.warn('[Playn] Gemini API 요청 시간 초과 또는 중단');
       return errorResponse(
-        '분석 시간이 초과되었어요. 잠시 후 다시 시도해 주세요.',
+        isEn
+          ? 'The check timed out. Please try again in a moment.'
+          : '분석 시간이 초과되었어요. 잠시 후 다시 시도해 주세요.',
         504,
       );
     }
@@ -484,20 +511,26 @@ export async function POST(request: NextRequest) {
 
     if (upstreamStatus === 429) {
       return errorResponse(
-        '현재 요청이 몰려 있어요. 잠시 후 다시 시도해 주세요.',
+        isEn
+          ? 'High demand right now. Please try again in a moment.'
+          : '현재 요청이 몰려 있어요. 잠시 후 다시 시도해 주세요.',
         429,
       );
     }
 
     if (upstreamStatus === 503) {
       return errorResponse(
-        '현재 AI 서버가 일시적으로 혼잡해요. 잠시 후 다시 시도해 주세요.',
+        isEn
+          ? 'The AI service is temporarily busy. Please try again shortly.'
+          : '현재 AI 서버가 일시적으로 혼잡해요. 잠시 후 다시 시도해 주세요.',
         502,
       );
     }
 
     return errorResponse(
-      '계약서 정리 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.',
+      isEn
+        ? 'An error occurred while checking the contract. Please try again.'
+        : '계약서 정리 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.',
       502,
     );
   }

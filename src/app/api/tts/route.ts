@@ -5,8 +5,10 @@ import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 // Node.js 런타임 + 요청별 동적 실행(ƒ)으로 동작하며, runtime/dynamic export는 비호환됨.
 export const maxDuration = 20;
 
-const DEFAULT_VOICE = 'ko-KR-SunHiNeural';
-const DEFAULT_RATE = '-10%';
+const DEFAULT_VOICE_KO = 'ko-KR-SunHiNeural';
+const DEFAULT_RATE_KO = '-10%';
+const DEFAULT_VOICE_EN = 'en-US-JennyNeural';
+const DEFAULT_RATE_EN = '-8%';
 const MAX_TTS_CHARS = 1_500;
 const TTS_TIMEOUT_MS = 12_000;
 const CONNECTION_TIMEOUT_MS = 6_000;
@@ -58,7 +60,12 @@ function escapeXmlForSsml(text: string): string {
     .replace(/'/g, '&apos;');
 }
 
-async function synthesizeMp3Buffer(ssmlSafeText: string): Promise<Buffer> {
+async function synthesizeMp3Buffer(
+  ssmlSafeText: string,
+  lang: 'ko' | 'en' = 'ko',
+): Promise<Buffer> {
+  const voice = lang === 'en' ? DEFAULT_VOICE_EN : DEFAULT_VOICE_KO;
+  const rate = lang === 'en' ? DEFAULT_RATE_EN : DEFAULT_RATE_KO;
   const tts = new MsEdgeTTS({
     connectionTimeoutMs: CONNECTION_TIMEOUT_MS,
     synthesisTimeoutMs: TTS_TIMEOUT_MS,
@@ -96,13 +103,13 @@ async function synthesizeMp3Buffer(ssmlSafeText: string): Promise<Buffer> {
 
       tts
         .setMetadata(
-          DEFAULT_VOICE,
+          voice,
           OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3,
         )
         .then(() => {
           if (settled) return;
           const { audioStream } = tts.toStream(ssmlSafeText, {
-            rate: DEFAULT_RATE,
+            rate,
           });
 
           audioStream.on('data', (chunk: Buffer | Uint8Array) => {
@@ -164,9 +171,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const lang: 'ko' | 'en' = body.lang === 'en' ? 'en' : 'ko';
+
   try {
     const ssmlSafeText = escapeXmlForSsml(cleanedText);
-    const mp3Buffer = await synthesizeMp3Buffer(ssmlSafeText);
+    const mp3Buffer = await synthesizeMp3Buffer(ssmlSafeText, lang);
 
     return new NextResponse(new Uint8Array(mp3Buffer), {
       status: 200,

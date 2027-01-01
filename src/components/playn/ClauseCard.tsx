@@ -10,11 +10,12 @@ import {
   Gauge,
   MessageSquare,
 } from 'lucide-react';
-import { resolveVerifiedLaws } from '@/data/lawWhitelist';
+import { getLawDisplay, resolveVerifiedLaws } from '@/data/lawWhitelist';
 import type {
   ClauseBadge,
   ClauseCheckCard,
   ClauseConfidence,
+  UiLang,
 } from '@/types/contract';
 import { copyTextWithFallback } from '@/lib/clipboard';
 
@@ -48,23 +49,33 @@ const BADGE_STYLE_MAP: Record<
 
 const CONFIDENCE_META_MAP: Record<
   ClauseConfidence,
-  { pillClass: string; helper: string }
+  { pillClass: string; helperKo: string; helperEn: string; labelEn: string }
 > = {
   높음: {
     pillClass: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80',
-    helper: '계약서 문구와 검수된 법령 기준이 비교적 분명하게 맞닿아 있어요.',
+    helperKo: '계약서 문구와 검수된 법령 기준이 비교적 분명하게 맞닿아 있어요.',
+    helperEn:
+      'The clause maps closely to a verified South Korean statutory reference.',
+    labelEn: 'High',
   },
   보통: {
     pillClass: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/80',
-    helper: '실제 근무·거주 상황이나 특약 배경을 함께 확인할 필요가 있어요.',
+    helperKo: '실제 근무·거주 상황이나 특약 배경을 함께 확인할 필요가 있어요.',
+    helperEn:
+      'Check how this applies to your actual workplace or housing context.',
+    labelEn: 'Medium',
   },
   '직접 확인 필요': {
     pillClass: 'bg-slate-100 text-slate-700 ring-1 ring-slate-200/90',
-    helper: '문맥이나 관련 법령을 공식 기관·전문가와 직접 확인하시길 권장해요.',
+    helperKo: '문맥이나 관련 법령을 공식 기관·전문가와 직접 확인하시길 권장해요.',
+    helperEn:
+      'Please verify the context and relevant rules with an official agency or professional.',
+    labelEn: 'Verify Directly',
   },
 };
 
 export interface ClauseCardProps {
+  lang?: UiLang;
   clause: ClauseCheckCard;
   index?: number;
   onNotify: (message: string, variant?: 'success' | 'error') => void;
@@ -76,11 +87,13 @@ export interface ClauseCardProps {
  * ① 계약서 원문 → ② 확인이 필요한 이유 → ③ 근거 조문(화이트리스트) → ④ 확신 정도 → ⑤ 물어볼 말
  */
 export function ClauseCard({
+  lang = 'ko',
   clause,
   index,
   onNotify,
   onScriptCopy,
 }: ClauseCardProps) {
+  const isEn = lang === 'en';
   const [tone, setTone] = useState<'default' | 'firm'>('default');
   const [copied, setCopied] = useState(false);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -114,7 +127,12 @@ export function ClauseCard({
     if (succeeded) {
       setCopied(true);
       onScriptCopy?.();
-      onNotify('물어볼 말이 클립보드에 복사되었습니다.', 'success');
+      onNotify(
+        isEn
+          ? 'Question draft copied to clipboard.'
+          : '물어볼 말이 클립보드에 복사되었습니다.',
+        'success',
+      );
       if (resetTimerRef.current !== null) {
         clearTimeout(resetTimerRef.current);
       }
@@ -123,13 +141,24 @@ export function ClauseCard({
         resetTimerRef.current = null;
       }, 2000);
     } else {
-      onNotify('복사에 실패했습니다. 문구를 직접 선택해 복사해 주세요.', 'error');
+      onNotify(
+        isEn
+          ? 'Copy failed. Please select and copy the text manually.'
+          : '복사에 실패했습니다. 문구를 직접 선택해 복사해 주세요.',
+        'error',
+      );
     }
   };
 
+  const badgeLabel = isEn
+    ? clause.badge === '확인 필요'
+      ? 'Check Needed'
+      : 'Reference'
+    : clause.badge;
+
   return (
     <article
-      className={`space-y-5 rounded-2xl border bg-white p-5 break-keep shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors sm:p-6 ${badgeStyle.cardClass}`}
+      className={`space-y-5 rounded-2xl border bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors sm:p-6 ${isEn ? 'break-normal' : 'break-keep'} ${badgeStyle.cardClass}`}
     >
       {/* 카드 상단: 인덱스 + 배지("확인 필요" | "참고") + 제목 */}
       <div>
@@ -146,7 +175,7 @@ export function ClauseCard({
               aria-hidden="true"
               className={`h-1.5 w-1.5 shrink-0 rounded-full ${badgeStyle.dotClass}`}
             />
-            <span>{clause.badge}</span>
+            <span>{badgeLabel}</span>
           </span>
         </div>
 
@@ -164,7 +193,7 @@ export function ClauseCard({
           <span aria-hidden="true" className="text-slate-300">
             ·
           </span>
-          <span>계약서 원문</span>
+          <span>{isEn ? 'Original Clause' : '계약서 원문'}</span>
         </p>
         <blockquote
           className={`rounded-r-xl rounded-l-[4px] px-4 py-3.5 text-[13px] leading-[1.7] sm:text-sm ${badgeStyle.quoteBoxClass}`}
@@ -184,7 +213,7 @@ export function ClauseCard({
           <span aria-hidden="true" className="text-slate-300">
             ·
           </span>
-          <span>확인이 필요한 이유</span>
+          <span>{isEn ? 'Why It Matters' : '확인이 필요한 이유'}</span>
         </p>
         <p className="text-[15px] leading-[1.74] text-slate-800">
           {clause.reasonPlain}
@@ -202,38 +231,45 @@ export function ClauseCard({
           <span aria-hidden="true" className="text-slate-300">
             ·
           </span>
-          <span>근거 조문 (검수 목록 기준)</span>
+          <span>
+            {isEn
+              ? 'Reference Law (Verified Whitelist)'
+              : '근거 조문 (검수 목록 기준)'}
+          </span>
         </div>
 
         {verifiedLaws.length > 0 ? (
           <ul className="space-y-2">
-            {verifiedLaws.map((law) => (
-              <li
-                key={law.id}
-                className="rounded-xl border border-slate-200/80 bg-[#F8FAFC] px-3.5 py-3 transition-colors hover:border-slate-300/80"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[13px] font-bold tabular-nums text-slate-900">
-                    {law.statuteName} {law.article}
-                  </span>
-                  <a
-                    href={law.officialUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-[28px] items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1E3A5F] transition-colors hover:border-[#1E3A5F]/40 hover:bg-[#F4F7FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-1"
-                  >
-                    <span>국가법령정보센터</span>
-                    <ExternalLink
-                      className="h-3 w-3 shrink-0"
-                      aria-hidden="true"
-                    />
-                  </a>
-                </div>
-                <p className="mt-1.5 text-xs leading-[1.68] text-slate-600">
-                  {law.plainSummary}
-                </p>
-              </li>
-            ))}
+            {verifiedLaws.map((law) => {
+              const display = getLawDisplay(law, lang);
+              return (
+                <li
+                  key={law.id}
+                  className="rounded-xl border border-slate-200/80 bg-[#F8FAFC] px-3.5 py-3 transition-colors hover:border-slate-300/80"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[13px] font-bold tabular-nums text-slate-900">
+                      {display.statuteName} {display.article}
+                    </span>
+                    <a
+                      href={law.officialUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[28px] items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1E3A5F] transition-colors hover:border-[#1E3A5F]/40 hover:bg-[#F4F7FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-1"
+                    >
+                      <span>{isEn ? 'Official Law (KR)' : '국가법령정보센터'}</span>
+                      <ExternalLink
+                        className="h-3 w-3 shrink-0"
+                        aria-hidden="true"
+                      />
+                    </a>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-[1.68] text-slate-600">
+                    {display.plainSummary}
+                  </p>
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-700">
@@ -241,7 +277,11 @@ export function ClauseCard({
               className="h-3.5 w-3.5 shrink-0 text-amber-600"
               aria-hidden="true"
             />
-            <span>관련 법령 직접 확인 필요 (공식 기관 문의 권장)</span>
+            <span>
+              {isEn
+                ? 'Verify relevant law directly (official agency check recommended)'
+                : '관련 법령 직접 확인 필요 (공식 기관 문의 권장)'}
+            </span>
           </div>
         )}
       </div>
@@ -257,15 +297,15 @@ export function ClauseCard({
           <span aria-hidden="true" className="text-slate-300">
             ·
           </span>
-          <span>확신 정도</span>
+          <span>{isEn ? 'Confidence' : '확신 정도'}</span>
         </span>
         <span
           className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${confidenceMeta.pillClass}`}
         >
-          {clause.confidence}
+          {isEn ? confidenceMeta.labelEn : clause.confidence}
         </span>
         <span className="text-xs leading-relaxed text-slate-600">
-          {confidenceMeta.helper}
+          {isEn ? confidenceMeta.helperEn : confidenceMeta.helperKo}
         </span>
       </div>
 
@@ -281,14 +321,14 @@ export function ClauseCard({
             <span aria-hidden="true" className="text-[#1E3A5F]/40">
               ·
             </span>
-            <span>물어볼 말</span>
+            <span>{isEn ? 'What to Ask' : '물어볼 말'}</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {hasFirmScript ? (
               <div
                 role="tablist"
-                aria-label="확인 질문 톤 선택"
+                aria-label={isEn ? 'Select question tone' : '확인 질문 톤 선택'}
                 className="inline-flex w-full rounded-lg border border-slate-200/80 bg-slate-100/85 p-0.5 text-[11px] sm:w-auto"
               >
                 <button
@@ -305,7 +345,7 @@ export function ClauseCard({
                       : 'font-medium text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  확인 질문형 (기본)
+                  {isEn ? 'Polite (Default)' : '확인 질문형 (기본)'}
                 </button>
                 <button
                   type="button"
@@ -321,7 +361,7 @@ export function ClauseCard({
                       : 'font-medium text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  분명한 확인형
+                  {isEn ? 'Clear Request' : '분명한 확인형'}
                 </button>
               </div>
             ) : null}
@@ -338,12 +378,12 @@ export function ClauseCard({
               {copied ? (
                 <>
                   <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>복사됨</span>
+                  <span>{isEn ? 'Copied' : '복사됨'}</span>
                 </>
               ) : (
                 <>
                   <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>물어볼 말 복사</span>
+                  <span>{isEn ? 'Copy Script' : '물어볼 말 복사'}</span>
                 </>
               )}
             </button>

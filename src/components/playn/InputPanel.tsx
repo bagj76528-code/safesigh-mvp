@@ -22,8 +22,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { ContractCategory } from '@/types/contract';
-import { COPY } from '@/lib/i18n';
+import type { ContractCategory, UiLang } from '@/types/contract';
+import { getCopy } from '@/lib/i18n';
 import { redactPii, type PiiType } from '@/lib/redactPii';
 
 export type InputMode = 'text' | 'image';
@@ -124,6 +124,7 @@ function validateUploadFile(file: File): FileErrorCode | null {
 }
 
 export interface InputPanelProps {
+  lang?: UiLang;
   category: ContractCategory;
   inputMode: InputMode;
   onInputModeChange: (mode: InputMode) => void;
@@ -141,6 +142,7 @@ export interface InputPanelProps {
 }
 
 export function InputPanel({
+  lang = 'ko',
   category,
   inputMode,
   onInputModeChange,
@@ -169,7 +171,8 @@ export function InputPanel({
 
   const redaction = useMemo(() => redactPii(contractText), [contractText]);
 
-  const copy = COPY.inputCard;
+  const copy = getCopy(lang).inputCard;
+  const locale = lang === 'en' ? 'en-US' : 'ko-KR';
   const inputTabs: readonly { mode: InputMode; label: string }[] = [
     { mode: 'text', label: copy.tabText },
     { mode: 'image', label: copy.tabFile },
@@ -467,7 +470,7 @@ export function InputPanel({
               disabled={disabled}
               rows={8}
               placeholder={copy.placeholders[category]}
-              className="block w-full resize-y rounded-lg border border-slate-200 bg-white px-3.5 py-3 text-sm leading-relaxed break-keep text-slate-900 placeholder:text-slate-400 transition-colors focus-visible:border-[#1E3A5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+              className={`block w-full resize-y rounded-lg border border-slate-200 bg-white px-3.5 py-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition-colors focus-visible:border-[#1E3A5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 ${lang === 'en' ? 'break-normal' : 'break-keep'}`}
             />
             <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
               <span className="truncate">{copy.textareaHint}</span>
@@ -476,8 +479,8 @@ export function InputPanel({
                   isNearLimit ? 'text-amber-600' : 'text-slate-400'
                 }`}
               >
-                {contractText.length.toLocaleString('ko-KR')} /{' '}
-                {MAX_TEXT_LENGTH.toLocaleString('ko-KR')}
+                {contractText.length.toLocaleString(locale)} /{' '}
+                {MAX_TEXT_LENGTH.toLocaleString(locale)}
                 {copy.charUnit}
               </span>
             </div>

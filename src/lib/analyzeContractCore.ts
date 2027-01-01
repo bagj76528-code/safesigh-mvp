@@ -19,6 +19,7 @@ import type {
   AnalysisMode,
   ContractAnalysisResult,
   ContractCategory,
+  UiLang,
 } from '@/types/contract';
 
 /**
@@ -121,6 +122,7 @@ export interface RunGeminiAnalysisParams {
   category: ContractCategory;
   parts: Part[];
   mode?: AnalysisMode;
+  uiLang?: UiLang;
   hasRuleEngineHints?: boolean;
   isLongDocumentExcerpt?: boolean;
   imagePageCount?: number;
@@ -157,12 +159,14 @@ export async function runGeminiContractAnalysis(
   params: RunGeminiAnalysisParams,
 ): Promise<RunGeminiAnalysisOutput> {
   const mode: AnalysisMode = params.mode ?? 'default';
+  const uiLang: UiLang = params.uiLang === 'en' ? 'en' : 'ko';
   const imagePageCount = params.imagePageCount ?? 0;
 
   const ai = new GoogleGenAI({ apiKey: params.apiKey });
   const candidateModels = getCandidateModels();
   const systemInstruction = buildSystemInstruction(params.category, {
     mode,
+    uiLang,
     hasRuleEngineHints: params.hasRuleEngineHints,
     isLongDocumentExcerpt: params.isLongDocumentExcerpt,
     pageCount: imagePageCount > 0 ? imagePageCount : undefined,
@@ -243,7 +247,12 @@ export async function runGeminiContractAnalysis(
   }
 
   const rawUnverifiedLawIds = collectRawUnverifiedLawIds(parsedJson);
-  const result = validateAndNormalizeAnalysis(parsedJson, mode, imagePageCount);
+  const result = validateAndNormalizeAnalysis(
+    parsedJson,
+    mode,
+    imagePageCount,
+    uiLang,
+  );
   if (!result) {
     throw new AnalysisCoreError(
       'SCHEMA_MISMATCH',
@@ -314,6 +323,7 @@ export async function analyzeContractTextCore(params: {
   category: ContractCategory;
   contractText: string;
   mode?: AnalysisMode;
+  uiLang?: UiLang;
 }): Promise<RunGeminiAnalysisOutput> {
   const built = buildTextAnalysisParts(params.contractText, params.category);
   return runGeminiContractAnalysis({
@@ -321,6 +331,7 @@ export async function analyzeContractTextCore(params: {
     category: params.category,
     parts: built.parts,
     mode: params.mode ?? 'default',
+    uiLang: params.uiLang ?? 'ko',
     hasRuleEngineHints: built.hasRuleEngineHints,
     isLongDocumentExcerpt: built.isLongDocumentExcerpt,
     imagePageCount: 0,
