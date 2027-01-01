@@ -688,7 +688,7 @@ export default function PlaynHomePage() {
   return (
     <div
       data-ui-lang="ko"
-      className="flex min-h-screen flex-col bg-white font-sans text-slate-900"
+      className="flex min-h-screen flex-col bg-white font-sans text-slate-900 break-keep"
     >
       {/* 에디토리얼 입구 화면 (?sample=... 접속 시 자동 건너뜀) */}
       <AnimatePresence>
@@ -714,13 +714,13 @@ export default function PlaynHomePage() {
       ) : null}
 
       {/* 상단 고정 헤더 */}
-      <header className="sticky top-0 z-20 h-14 border-b border-slate-100 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex h-full w-full max-w-6xl items-center justify-between px-5 sm:px-8">
+      <header className="sticky top-0 z-20 min-h-14 border-b border-slate-200/75 bg-white/95 shadow-[0_1px_2px_rgba(15,23,42,0.02)] backdrop-blur-xs">
+        <div className="mx-auto flex min-h-14 w-full max-w-6xl items-center justify-between px-5 sm:px-8">
           <button
             type="button"
             onClick={handleNewAnalysis}
             aria-label={`${BRAND.brandName} 홈으로 초기화`}
-            className="inline-flex items-center rounded-md py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+            className="inline-flex min-h-[44px] items-center rounded-lg px-1.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2"
           >
             <BrandLogo variant="compact" />
           </button>
@@ -728,7 +728,7 @@ export default function PlaynHomePage() {
           <nav aria-label="보조 메뉴" className="flex items-center gap-2.5">
             <Link
               href="/senior"
-              className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-[#F8FAFC] px-2.5 text-xs font-semibold text-[#1E3A5F] transition-colors hover:border-slate-300 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+              className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-200/90 bg-[#F8FAFC] px-3 py-2 text-xs font-semibold text-[#1E3A5F] transition-colors hover:border-[#1E3A5F]/40 hover:bg-[#F0F4F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 sm:min-h-[38px]"
             >
               {BRAND.easyReadName}
             </Link>
@@ -751,7 +751,7 @@ export default function PlaynHomePage() {
             className="scroll-mt-20 lg:sticky lg:top-20 lg:col-span-5"
           >
             <div className="flex items-center justify-between gap-3">
-              <h1 className="text-base font-bold tracking-tight text-slate-900">
+              <h1 className="text-balance text-base font-bold tracking-tight text-slate-900">
                 {COPY.inputCard.sectionLabel}
               </h1>
 
@@ -759,7 +759,7 @@ export default function PlaynHomePage() {
                 type="button"
                 disabled={isLoading}
                 onClick={() => handleSampleExperience()}
-                className="rounded-lg bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#1E3A5F] transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-200/80 bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#1E3A5F] transition-colors hover:border-[#1E3A5F]/40 hover:bg-[#F0F4F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[36px]"
               >
                 {COPY.inputCard.sampleBtn}
               </button>
@@ -768,7 +768,7 @@ export default function PlaynHomePage() {
             <div className="mt-4 space-y-5">
               {/* 무료 API 보호 가드: 유료 API 확인 전 모의 체험 안내 배너 + 4종 원클릭 체험 */}
               {!ALLOW_REAL_CONTRACT_UPLOAD ? (
-                <div className="rounded-xl border border-[#1E3A5F]/20 bg-[#F8FAFC] p-4">
+                <div className="rounded-xl border border-[#1E3A5F]/18 bg-[#FAF9F7] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
                   <div className="flex items-start gap-2">
                     <Info
                       className="mt-0.5 h-4 w-4 shrink-0 text-[#1E3A5F]"
@@ -790,10 +790,12 @@ export default function PlaynHomePage() {
                         type="button"
                         disabled={isLoading}
                         onClick={() => handleSampleExperience(sample.key)}
-                        className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-left text-xs font-medium text-slate-800 transition-colors hover:border-[#1E3A5F] hover:text-[#1E3A5F] disabled:opacity-50"
+                        className="flex min-h-[40px] items-center justify-between rounded-lg border border-slate-200/90 bg-white px-2.5 py-2 text-left text-xs font-medium text-slate-800 transition-colors hover:border-[#1E3A5F] hover:text-[#1E3A5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-1 disabled:opacity-50"
                       >
                         <span className="truncate">{sample.label}</span>
-                        <span className="text-[10px] text-slate-400">체험</span>
+                        <span className="text-[10px] font-medium text-slate-500">
+                          체험
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -876,7 +878,7 @@ export default function PlaynHomePage() {
                   disabled={!canStartMainAnalysis}
                   aria-busy={isLoading}
                   onClick={handlePrimaryAnalyzeClick}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#1E3A5F] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#162C49] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#1E3A5F] px-4 py-2.5 text-sm font-semibold text-white shadow-2xs transition-colors hover:bg-[#162C49] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none"
                 >
                   {isLoading ? (
                     <>
@@ -939,20 +941,24 @@ export default function PlaynHomePage() {
           {/* 우측: 안내 / 확인 리포트 영역 */}
           <div
             ref={resultSectionRef}
-            className="scroll-mt-20 space-y-10 border-t border-slate-100 pt-10 lg:col-span-7 lg:border-t-0 lg:border-l lg:border-slate-100 lg:pt-0 lg:pl-14"
+            className="scroll-mt-20 space-y-10 border-t border-slate-200/75 pt-10 lg:col-span-7 lg:border-t-0 lg:border-l lg:border-slate-200/75 lg:pt-0 lg:pl-14"
           >
             {isLoading ? (
-              <div role="status" aria-live="polite" className="py-4">
-                <div className="mb-6 flex flex-col items-center justify-center border-b border-slate-100 pb-6 text-center">
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-2xl border border-slate-200/80 bg-[#FAF9F7] p-6 shadow-[0_1px_2px_rgba(15,23,42,0.02)] sm:p-8"
+              >
+                <div className="mb-6 flex flex-col items-center justify-center border-b border-slate-200/70 pb-6 text-center">
                   <BrandLogo variant="stacked" />
                 </div>
 
                 <div className="flex items-center gap-2.5">
                   <Loader2
-                    className="h-4 w-4 animate-spin text-[#1E3A5F]"
+                    className="h-4 w-4 shrink-0 animate-spin text-[#1E3A5F]"
                     aria-hidden="true"
                   />
-                  <span className="text-sm font-semibold text-slate-900">
+                  <span className="text-balance text-sm font-semibold text-slate-900">
                     {isSampleLoading
                       ? '모의 계약서 조항을 꼼꼼히 확인하고 있어요 (보통 5~10초 정도 걸려요)'
                       : currentLoadingMessage}
@@ -960,17 +966,17 @@ export default function PlaynHomePage() {
                 </div>
 
                 {isSampleLoading ? (
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
                     좌측 입력창 내용은 그대로 유지된 채로 확인 중이에요.
                   </p>
                 ) : (
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
                     보통 5~10초 정도 걸려요. 화면을 닫지 말고 잠시만 기다려 주세요.
                   </p>
                 )}
 
                 {ruleScanSummary ? (
-                  <div className="mt-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#1E3A5F]">
+                  <div className="mt-3.5 inline-flex items-center gap-2 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-medium tabular-nums text-[#1E3A5F]">
                     <span
                       aria-hidden="true"
                       className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#1E3A5F]"
@@ -987,7 +993,7 @@ export default function PlaynHomePage() {
                   </div>
                 ) : null}
 
-                <ul className="mt-5 divide-y divide-slate-100">
+                <ul className="mt-5 divide-y divide-slate-200/60">
                   {COPY.inputCard.loadingSteps.map((step, idx) => {
                     const isActive = idx === loadingStepIndex;
                     const isDone = idx < loadingStepIndex;
@@ -1038,14 +1044,14 @@ export default function PlaynHomePage() {
 
                 <aside
                   aria-label={COPY.feedback.sectionLabel}
-                  className="border-t border-slate-100 pt-7"
+                  className="border-t border-slate-200/75 pt-7"
                 >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-slate-900">
                         {COPY.feedback.title}
                       </p>
-                      <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600">
                         {COPY.feedback.description}
                       </p>
                     </div>
@@ -1055,11 +1061,11 @@ export default function PlaynHomePage() {
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => trackFeedbackClick('result_banner')}
-                      className="inline-flex h-9 w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-xs font-medium text-slate-700 transition-colors hover:bg-[#F8FAFC] hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] sm:w-auto"
+                      className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-[#F8FAFC] hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 sm:min-h-[38px] sm:w-auto"
                     >
                       <span>{COPY.feedback.ctaBtn}</span>
                       <ExternalLink
-                        className="h-3.5 w-3.5 shrink-0 text-slate-400"
+                        className="h-3.5 w-3.5 shrink-0 text-slate-500"
                         aria-hidden="true"
                       />
                     </a>
@@ -1067,24 +1073,27 @@ export default function PlaynHomePage() {
                 </aside>
               </>
             ) : (
-              <section aria-label={COPY.hero.stepsLabel} className="pt-1">
-                <p className="text-xs font-semibold text-[#1E3A5F]">
+              <section
+                aria-label={COPY.hero.stepsLabel}
+                className="rounded-2xl border border-slate-200/75 bg-[#FAF9F7] p-6 shadow-[0_1px_2px_rgba(15,23,42,0.02)] sm:p-7"
+              >
+                <p className="text-xs font-semibold tracking-tight text-[#1E3A5F]">
                   {COPY.hero.eyebrow}
                 </p>
-                <h2 className="mt-2 text-balance text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
+                <h2 className="mt-2 text-balance text-lg font-bold tracking-tight text-slate-950 sm:text-xl">
                   {COPY.hero.tocTitle}
                 </h2>
-                <p className="mt-2.5 text-balance text-sm leading-relaxed text-slate-500">
+                <p className="mt-2.5 text-balance text-sm leading-[1.7] text-slate-600">
                   {COPY.hero.subtitle}
                 </p>
 
-                <div className="mt-8 divide-y divide-slate-100 border-t border-slate-100">
+                <div className="mt-7 divide-y divide-slate-200/70 border-t border-slate-200/70">
                   {COPY.hero.steps.map((item) => (
-                    <div key={item.title} className="py-6">
-                      <h3 className="text-[15px] font-semibold tracking-tight text-slate-900">
+                    <div key={item.title} className="py-5">
+                      <h3 className="text-balance text-[15px] font-semibold tracking-tight text-slate-900">
                         {item.title}
                       </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                      <p className="mt-1.5 text-sm leading-[1.7] text-slate-600">
                         {item.detail}
                       </p>
                     </div>
@@ -1092,7 +1101,7 @@ export default function PlaynHomePage() {
                 </div>
 
                 {/* 큰글씨·음성 모드 (Easy-Read) 자연 연결 카드 */}
-                <div className="mt-4 rounded-xl border border-slate-200 bg-[#F8FAFC] p-5">
+                <div className="mt-3 rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-slate-900">
@@ -1105,7 +1114,7 @@ export default function PlaynHomePage() {
                     </div>
                     <Link
                       href="/senior"
-                      className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-[#1E3A5F] transition-colors hover:bg-slate-50"
+                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-[#F8FAFC] px-4 py-2 text-xs font-semibold text-[#1E3A5F] transition-colors hover:border-[#1E3A5F]/40 hover:bg-[#F0F4F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 sm:min-h-[38px]"
                     >
                       큰글씨 화면 열기
                     </Link>
@@ -1118,7 +1127,7 @@ export default function PlaynHomePage() {
       </main>
 
       {/* 하단 푸터 */}
-      <footer className="mt-auto border-t border-slate-100 bg-[#F8FAFC]">
+      <footer className="mt-auto border-t border-slate-200/75 bg-[#F8FAFC]">
         <div className="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-3 px-5 py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:px-8">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <div className="inline-flex items-center gap-1.5 font-semibold text-slate-900">

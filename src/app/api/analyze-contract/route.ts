@@ -4,6 +4,7 @@ import {
   AnalysisCoreError,
   buildTextAnalysisParts,
   extractUpstreamHttpStatus,
+  isAbortOrTimeoutError,
   runGeminiContractAnalysis,
 } from '@/lib/analyzeContractCore';
 import {
@@ -43,9 +44,12 @@ const MAX_TEXT_LENGTH = 30_000;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_MULTI_IMAGES = 5;
 const MAX_PDF_BYTES = 3 * 1024 * 1024;
+const MAX_REQUEST_CONTENT_LENGTH = 10 * 1024 * 1024;
 
 const DATA_URL_PREFIX_REGEX =
   /^data:((?:image\/[a-zA-Z0-9.+-]+)|application\/pdf);base64,/i;
+const GENERIC_DATA_URL_HEADER_REGEX = /^data:/i;
+const BASE64_PAYLOAD_REGEX = /^[A-Za-z0-9+/]+={0,2}$/;
 
 interface RateLimitedErrorResponse extends ApiErrorResponse {
   errorCode: 'RATE_LIMITED';
@@ -64,7 +68,14 @@ function buildRateLimitMessage(
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isValidCleanBase64(cleanBase64: string): boolean {
+  if (!cleanBase64 || cleanBase64.length % 4 === 1) {
+    return false;
+  }
+  return BASE64_PAYLOAD_REGEX.test(cleanBase64);
 }
 
 function estimateBase64Bytes(base64: string): number {
@@ -74,7 +85,7 @@ function estimateBase64Bytes(base64: string): number {
     : normalized.endsWith('=')
       ? 1
       : 0;
-  return Math.floor((normalized.length * 3) / 4) - padding;
+  return Math.max(0, Math.floor((normalized.length * 3) / 4) - padding);
 }
 
 function errorResponse(
@@ -86,6 +97,20 @@ function errorResponse(
 }
 
 export async function POST(request: NextRequest) {
+  const contentLengthHeader = request.headers.get('content-length');
+  if (contentLengthHeader !== null) {
+    const parsedLength = Number(contentLengthHeader);
+    if (
+      Number.isFinite(parsedLength) &&
+      parsedLength > MAX_REQUEST_CONTENT_LENGTH
+    ) {
+      return errorResponse(
+        '요청 데이터 용량이 너무 커요. 파일 크기를 줄이거나 장수를 줄여 다시 시도해 주세요.',
+        413,
+      );
+    }
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -97,6 +122,9 @@ export async function POST(request: NextRequest) {
     return errorResponse('요청 본문이 올바르지 않습니다.', 400);
   }
 
+  if (body.mode !== undefined && !isAnalysisMode(body.mode)) {
+    return errorResponse('지원하지 않는 분석 모드입니다.', 400);
+  }
   const mode: AnalysisMode = isAnalysisMode(body.mode) ? body.mode : 'default';
 
   const clientIp = extractClientIp(request.headers);
@@ -132,6 +160,31 @@ export async function POST(request: NextRequest) {
       return errorResponse('지원하지 않는 계약 유형입니다.', 400);
     }
     category = body.category;
+  }
+
+  if (
+    body.contractText !== undefined &&
+    typeof body.contractText !== 'string'
+  ) {
+    return errorResponse('계약서 텍스트 형식이 올바르지 않습니다.', 400);
+  }
+  if (body.imageBase64 !== undefined && typeof body.imageBase64 !== 'string') {
+    return errorResponse('업로드된 이미지 데이터 형식이 올바르지 않습니다.', 400);
+  }
+  if (body.fileBase64 !== undefined && typeof body.fileBase64 !== 'string') {
+    return errorResponse('업로드된 파일 데이터 형식이 올바르지 않습니다.', 400);
+  }
+  if (
+    body.imageMimeType !== undefined &&
+    typeof body.imageMimeType !== 'string'
+  ) {
+    return errorResponse('파일 형식 정보가 올바르지 않습니다.', 400);
+  }
+  if (
+    body.fileMimeType !== undefined &&
+    typeof body.fileMimeType !== 'string'
+  ) {
+    return errorResponse('파일 형식 정보가 올바르지 않습니다.', 400);
   }
 
   const rawText =
@@ -200,6 +253,19 @@ export async function POST(request: NextRequest) {
         return errorResponse('업로드된 사진 데이터 형식이 올바르지 않습니다.', 400);
       }
 
+      if (
+        item.base64Data !== undefined &&
+        typeof item.base64Data !== 'string'
+      ) {
+        return errorResponse('업로드된 사진 데이터 형식이 올바르지 않습니다.', 400);
+      }
+      if (item.dataUrl !== undefined && typeof item.dataUrl !== 'string') {
+        return errorResponse('업로드된 사진 데이터 형식이 올바르지 않습니다.', 400);
+      }
+      if (item.mimeType !== undefined && typeof item.mimeType !== 'string') {
+        return errorResponse('사진 파일 형식 정보가 올바르지 않습니다.', 400);
+      }
+
       const rawItemBase64 =
         typeof item.base64Data === 'string'
           ? item.base64Data.trim()
@@ -217,11 +283,22 @@ export async function POST(request: NextRequest) {
       if (prefixMatch) {
         detectedMime = prefixMatch[1]?.toLowerCase();
         cleanBase64 = rawItemBase64.slice(prefixMatch[0].length);
+      } else if (GENERIC_DATA_URL_HEADER_REGEX.test(rawItemBase64)) {
+        return errorResponse(
+          'JPG, PNG, WEBP 형식의 사진 파일만 확인할 수 있습니다.',
+          400,
+        );
       }
 
       cleanBase64 = cleanBase64.replace(/\s+/g, '');
       if (!cleanBase64) {
         return errorResponse('비어 있는 사진 데이터가 포함되어 있습니다.', 400);
+      }
+      if (!isValidCleanBase64(cleanBase64)) {
+        return errorResponse(
+          '손상되었거나 올바르지 않은 사진 데이터입니다. 다시 선택해 주세요.',
+          400,
+        );
       }
 
       const rawMime =
@@ -279,12 +356,23 @@ export async function POST(request: NextRequest) {
     if (prefixMatch) {
       detectedMime = prefixMatch[1]?.toLowerCase();
       cleanBase64 = rawFileBase64.slice(prefixMatch[0].length);
+    } else if (GENERIC_DATA_URL_HEADER_REGEX.test(rawFileBase64)) {
+      return errorResponse(
+        '이미지(JPG/PNG/WEBP) 또는 PDF 파일만 확인할 수 있습니다.',
+        400,
+      );
     }
 
     cleanBase64 = cleanBase64.replace(/\s+/g, '');
 
     if (!cleanBase64) {
       return errorResponse('업로드된 파일 데이터가 비어 있습니다.', 400);
+    }
+    if (!isValidCleanBase64(cleanBase64)) {
+      return errorResponse(
+        '손상되었거나 올바르지 않은 파일 데이터입니다. 다시 업로드해 주세요.',
+        400,
+      );
     }
 
     const rawMimeFromBody =
@@ -376,12 +464,23 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(result, { status: 200 });
   } catch (error) {
     if (error instanceof AnalysisCoreError) {
-      console.error(`[Playn] ${error.code}`);
+      console.error(`[Playn] AnalysisCoreError: ${error.code}`);
       return errorResponse(error.message, 502);
     }
 
+    if (isAbortOrTimeoutError(error)) {
+      console.warn('[Playn] Gemini API 요청 시간 초과 또는 중단');
+      return errorResponse(
+        '분석 시간이 초과되었어요. 잠시 후 다시 시도해 주세요.',
+        504,
+      );
+    }
+
     const upstreamStatus = extractUpstreamHttpStatus(error);
-    console.error('[Playn] Gemini API 호출 실패:', error);
+    const errorName = error instanceof Error ? error.name : 'UnknownError';
+    console.error(
+      `[Playn] Gemini API 호출 실패 (type=${errorName}, status=${upstreamStatus ?? 'unknown'})`,
+    );
 
     if (upstreamStatus === 429) {
       return errorResponse(

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter } from 'next/font/google';
+import { Inter, JetBrains_Mono, Noto_Sans_KR } from 'next/font/google';
 import { Analytics } from '@vercel/analytics/react';
 import { BRAND, SITE_URL } from '@/config/brand';
 import './globals.css';
@@ -8,6 +8,21 @@ const inter = Inter({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
   variable: '--font-inter',
+  display: 'swap',
+});
+
+const notoSansKr = Noto_Sans_KR({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-noto-sans-kr',
+  display: 'swap',
+  preload: false,
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['500', '600'],
+  variable: '--font-jetbrains-mono',
   display: 'swap',
 });
 
@@ -61,8 +76,18 @@ const SOFTWARE_APPLICATION_JSON_LD = {
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="ko" className={`${inter.variable} h-full antialiased`}>
-      <body className="min-h-full bg-white text-slate-900">
+    <html
+      lang="ko"
+      className={`${inter.variable} ${notoSansKr.variable} ${jetbrainsMono.variable} h-full antialiased`}
+    >
+      <head>
+        <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="anonymous" />
+        <link
+          rel="stylesheet"
+          href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+        />
+      </head>
+      <body className="min-h-full bg-white text-slate-900 selection:bg-[#1E3A5F]/15 selection:text-[#1E3A5F]">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{

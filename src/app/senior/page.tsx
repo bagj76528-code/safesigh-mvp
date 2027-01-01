@@ -142,16 +142,16 @@ interface TrafficLightConfig {
 const TRAFFIC_LIGHT_MAP: Record<OverallStatus, TrafficLightConfig> = {
   DANGER: {
     boxClass: 'bg-[#FFF0F0]',
-    iconClass: 'text-[#D92D20]',
-    titleClass: 'text-[#D92D20]',
+    iconClass: 'text-[#B42318]',
+    titleClass: 'text-[#B42318]',
     headline: '잠깐! 사인하시기 전에 꼭 확인하세요',
     speechLead: '잠깐, 사인하시기 전에 꼭 확인하셔야 할 내용이 있어요.',
     isSafe: false,
   },
   WARNING: {
     boxClass: 'bg-[#FFF8E6]',
-    iconClass: 'text-[#B45309]',
-    titleClass: 'text-[#B45309]',
+    iconClass: 'text-[#92400E]',
+    titleClass: 'text-[#92400E]',
     headline: '한 번 더 물어보고 사인하세요',
     speechLead: '사인하시기 전에 한 번 더 물어보시는 게 좋아요.',
     isSafe: false,
@@ -168,15 +168,27 @@ const TRAFFIC_LIGHT_MAP: Record<OverallStatus, TrafficLightConfig> = {
 
 const BADGE_STYLE_MAP: Record<
   ClauseBadge,
-  { numberClass: string; tagClass: string }
+  {
+    numberClass: string;
+    tagClass: string;
+    pillClass: string;
+    quoteBoxClass: string;
+    quoteTextClass: string;
+  }
 > = {
   '확인 필요': {
-    numberClass: 'bg-[#FFF0F0] text-[#D92D20]',
-    tagClass: 'text-[#D92D20]',
+    numberClass: 'bg-[#FFF0F0] text-[#B42318] ring-1 ring-[#FECDCA]',
+    tagClass: 'text-[#B42318]',
+    pillClass: 'bg-[#FFF0F0] text-[#B42318] ring-1 ring-[#FECDCA]',
+    quoteBoxClass: 'border-l-4 border-[#D92D20] bg-[#FFF5F5]',
+    quoteTextClass: 'text-[#7A271A]',
   },
   참고: {
-    numberClass: 'bg-[#FFF8E6] text-[#B45309]',
-    tagClass: 'text-[#B45309]',
+    numberClass: 'bg-[#FFF8E6] text-[#92400E] ring-1 ring-[#FEDF89]',
+    tagClass: 'text-[#92400E]',
+    pillClass: 'bg-[#FFF8E6] text-[#92400E] ring-1 ring-[#FEDF89]',
+    quoteBoxClass: 'border-l-4 border-[#D97706] bg-[#FFFBEB]',
+    quoteTextClass: 'text-[#191F28]',
   },
 };
 
@@ -1536,6 +1548,18 @@ export default function SeniorPlaynPage() {
   const secondaryBtnTextClass = isExtraLarge
     ? 'text-[20px] sm:text-[22px]'
     : 'text-[18px] sm:text-[19px]';
+  const subTextClass = isExtraLarge
+    ? 'text-[19px] leading-relaxed sm:text-[21px]'
+    : 'text-[16px] leading-relaxed sm:text-[17px]';
+  const metaLabelClass = isExtraLarge
+    ? 'text-[18px] leading-snug'
+    : 'text-[15px] leading-snug';
+  const badgePillTextClass = isExtraLarge
+    ? 'text-[18px] leading-snug'
+    : 'text-[15px] leading-snug';
+  const quoteTextClass = isExtraLarge
+    ? 'text-[21px] leading-[1.65]'
+    : 'text-[18px] leading-[1.65]';
 
   const safeActiveIndex =
     photos.length > 0 ? Math.min(activeIndex, photos.length - 1) : 0;
@@ -1593,15 +1617,17 @@ export default function SeniorPlaynPage() {
       />
 
       {/* 상단 고정 헤더: Playn 로고 + 일반 화면 텍스트 버튼 */}
-      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-lg items-center justify-between gap-2 px-5 py-3.5">
+      <header className="sticky top-0 z-20 border-b border-[#E5E8EB]/80 bg-white/95 backdrop-blur-xs">
+        <div className="mx-auto flex max-w-lg items-center justify-between gap-2 px-5 py-3">
           <button
             type="button"
             onClick={handleRequestNewContract}
-            className="inline-flex min-w-0 items-center gap-2 rounded-xl py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+            className="inline-flex min-h-[44px] min-w-0 items-center gap-2 rounded-xl py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
           >
             <BrandLogo variant="mark" className="h-7 w-7 shrink-0" />
-            <span className="truncate text-[19px] font-bold tracking-tight text-[#191F28]">
+            <span
+              className={`truncate font-bold tracking-tight text-[#191F28] ${isExtraLarge ? 'text-[21px]' : 'text-[19px]'}`}
+            >
               {BRAND.brandName}{' '}
               <span className="font-semibold text-[#1E3A5F]">큰글씨·음성</span>
             </span>
@@ -1610,7 +1636,7 @@ export default function SeniorPlaynPage() {
           <Link
             href="/"
             onClick={handleHeaderHomeClick}
-            className="inline-flex min-h-[44px] shrink-0 items-center rounded-xl px-2.5 text-[16px] font-semibold text-[#4E5968] transition-colors hover:bg-[#F2F4F6] hover:text-[#191F28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+            className={`inline-flex min-h-[44px] shrink-0 items-center rounded-xl px-3 font-semibold text-[#333D4B] transition-colors hover:bg-[#F2F4F6] hover:text-[#191F28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${isExtraLarge ? 'text-[18px]' : 'text-[16px]'}`}
           >
             일반 화면
           </Link>
@@ -1630,7 +1656,7 @@ export default function SeniorPlaynPage() {
             onClick={() =>
               writeStoredFlag(STORAGE_KEY_EXTRA_LARGE, !isExtraLarge)
             }
-            className={`flex min-h-[48px] min-w-0 items-center justify-center gap-2 rounded-2xl px-3 py-2.5 text-[16px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] sm:text-[17px] ${
+            className={`flex min-h-[52px] min-w-0 items-center justify-center gap-2 rounded-2xl px-3 py-2.5 font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${isExtraLarge ? 'text-[18px] sm:text-[19px]' : 'text-[16px] sm:text-[17px]'} ${
               isExtraLarge
                 ? 'bg-[#1E3A5F] text-white shadow-sm'
                 : 'bg-white text-[#191F28] shadow-2xs hover:bg-[#E5E8EB]'
@@ -1648,7 +1674,7 @@ export default function SeniorPlaynPage() {
             type="button"
             aria-pressed={isSlowTts}
             onClick={() => writeStoredFlag(STORAGE_KEY_SLOW_TTS, !isSlowTts)}
-            className={`flex min-h-[48px] min-w-0 items-center justify-center gap-2 rounded-2xl px-3 py-2.5 text-[16px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] sm:text-[17px] ${
+            className={`flex min-h-[52px] min-w-0 items-center justify-center gap-2 rounded-2xl px-3 py-2.5 font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${isExtraLarge ? 'text-[18px] sm:text-[19px]' : 'text-[16px] sm:text-[17px]'} ${
               isSlowTts
                 ? 'bg-[#1E3A5F] text-white shadow-sm'
                 : 'bg-white text-[#191F28] shadow-2xs hover:bg-[#E5E8EB]'
@@ -1688,7 +1714,7 @@ export default function SeniorPlaynPage() {
                 role="alert"
                 className={`rounded-3xl p-5 shadow-sm ${
                   noticeBanner.tone === 'danger'
-                    ? 'bg-[#FFF0F0] text-[#D92D20]'
+                    ? 'bg-[#FFF0F0] text-[#B42318]'
                     : 'bg-white text-[#1E3A5F]'
                 }`}
               >
@@ -1708,20 +1734,32 @@ export default function SeniorPlaynPage() {
 
             <div className="rounded-3xl bg-white p-6 shadow-sm sm:p-8">
               <div className="space-y-3">
+                <span
+                  className={`inline-flex items-center gap-2 rounded-full bg-[#F0F4F9] px-3.5 py-1.5 font-bold text-[#1E3A5F] ${badgePillTextClass}`}
+                >
+                  <Volume2
+                    className="h-4 w-4 shrink-0"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                  <span>큰 글씨 · 한국어 음성 안내</span>
+                </span>
                 <h1
-                  className={`text-balance font-bold tracking-tight text-[#191F28] ${heroTitleClass}`}
+                  className={`text-balance font-bold tracking-[-0.025em] text-[#191F28] ${heroTitleClass}`}
                 >
                   서명 전에 한 번만,
                   <br />
                   쉬운 말과 큰 소리로
                 </h1>
-                <p className="text-balance text-[#4E5968]">
+                <p className="text-balance text-[#333D4B]">
                   어려운 계약서를 큰 글씨와 한국어 음성으로 차근차근 읽어드려요.
                 </p>
               </div>
 
               {!ALLOW_REAL_CONTRACT_UPLOAD ? (
-                <div className="mt-6 rounded-2xl bg-[#F8FAFC] p-4 text-[16px] leading-relaxed text-[#333D4B]">
+                <div
+                  className={`mt-6 rounded-2xl bg-[#F8FAFC] p-4 text-[#333D4B] ${subTextClass}`}
+                >
                   <p className="font-bold text-[#1E3A5F]">
                     지금은 모의 계약서 체험 기간이에요
                   </p>
@@ -1735,14 +1773,16 @@ export default function SeniorPlaynPage() {
               <div className="mt-7 space-y-3">
                 {ALLOW_REAL_CONTRACT_UPLOAD ? (
                   <>
-                    <div className="rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-[15px] font-semibold leading-relaxed text-amber-950">
+                    <div
+                      className={`rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 font-semibold text-amber-950 ${metaLabelClass}`}
+                    >
                       {BRAND.photoPdfMaskingNotice}.
                     </div>
 
                     <label
                       htmlFor={cameraInputId}
                       aria-disabled={isProcessingPhotos}
-                      className={`flex min-h-[72px] w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#1E3A5F] px-5 py-4 font-bold tracking-tight text-white transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-within:ring-2 focus-within:ring-[#1E3A5F] focus-within:ring-offset-2 ${
+                      className={`flex min-h-[72px] w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#1E3A5F] px-5 py-4 text-center font-bold tracking-tight text-white transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-within:ring-2 focus-within:ring-[#1E3A5F] focus-within:ring-offset-2 ${
                         isProcessingPhotos ? 'pointer-events-none opacity-70' : ''
                       } ${primaryBtnTextClass}`}
                     >
@@ -1765,7 +1805,7 @@ export default function SeniorPlaynPage() {
                     <label
                       htmlFor={galleryInputId}
                       aria-disabled={isProcessingPhotos}
-                      className={`flex min-h-[68px] w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#E5E8EB] px-5 py-4 font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] active:scale-[0.99] ${
+                      className={`flex min-h-[68px] w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#E5E8EB] px-5 py-4 text-center font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] active:scale-[0.99] focus-within:ring-2 focus-within:ring-[#1E3A5F] focus-within:ring-offset-2 ${
                         isProcessingPhotos ? 'pointer-events-none opacity-70' : ''
                       } ${primaryBtnTextClass}`}
                     >
@@ -1781,7 +1821,7 @@ export default function SeniorPlaynPage() {
                       type="button"
                       disabled={isProcessingPhotos}
                       onClick={handleTrySample}
-                      className={`flex min-h-[64px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#F8FAFC] px-5 py-4 font-bold tracking-tight text-[#4E5968] transition-colors hover:bg-[#EEF2F6] hover:text-[#191F28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 ${secondaryBtnTextClass}`}
+                      className={`flex min-h-[64px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#F8FAFC] px-5 py-4 text-center font-bold tracking-tight text-[#333D4B] transition-colors hover:bg-[#EEF2F6] hover:text-[#191F28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 ${secondaryBtnTextClass}`}
                     >
                       <FileText
                         className="h-5 w-5 shrink-0"
@@ -1796,7 +1836,7 @@ export default function SeniorPlaynPage() {
                     type="button"
                     disabled={isProcessingPhotos}
                     onClick={handleTrySample}
-                    className={`flex min-h-[72px] w-full items-center justify-center gap-3 rounded-2xl bg-[#1E3A5F] px-5 py-4 font-bold tracking-tight text-white transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 ${primaryBtnTextClass}`}
+                    className={`flex min-h-[72px] w-full items-center justify-center gap-3 rounded-2xl bg-[#1E3A5F] px-5 py-4 text-center font-bold tracking-tight text-white transition-colors hover:bg-[#162C49] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 disabled:opacity-70 ${primaryBtnTextClass}`}
                   >
                     <FileText
                       className="h-6 w-6 shrink-0"
@@ -1809,7 +1849,9 @@ export default function SeniorPlaynPage() {
               </div>
             </div>
 
-            <div className="flex items-start gap-2.5 px-2 text-[16px] leading-relaxed text-[#4E5968] sm:text-[17px]">
+            <div
+              className={`flex items-start gap-2.5 px-2 text-[#333D4B] ${subTextClass}`}
+            >
               <ShieldCheck
                 className="mt-1 h-5 w-5 shrink-0 text-[#1E3A5F]"
                 strokeWidth={2.2}
@@ -1825,7 +1867,7 @@ export default function SeniorPlaynPage() {
               <button
                 type="button"
                 onClick={() => void handleInstallShortcutClick()}
-                className={`flex min-h-[58px] w-full items-center justify-center gap-2.5 rounded-2xl bg-white px-5 py-3.5 font-bold tracking-tight text-[#1E3A5F] shadow-sm transition-colors hover:bg-[#E5E8EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${secondaryBtnTextClass}`}
+                className={`flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-2xl bg-white px-5 py-3.5 text-center font-bold tracking-tight text-[#1E3A5F] shadow-sm transition-colors hover:bg-[#E5E8EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${secondaryBtnTextClass}`}
               >
                 <Smartphone
                   className="h-5 w-5 shrink-0"
@@ -1839,10 +1881,12 @@ export default function SeniorPlaynPage() {
             {/* 하단 정적 안내 및 자주 묻는 질문 (기존 촬영·TTS UI와 분리된 보조 안내) */}
             <div className="space-y-4 rounded-3xl bg-white p-6 shadow-sm">
               <div className="space-y-1.5">
-                <h2 className="text-[20px] font-bold tracking-tight text-[#191F28] sm:text-[22px]">
+                <h2
+                  className={`font-bold tracking-tight text-[#191F28] ${sectionTitleClass}`}
+                >
                   {BRAND.displayName} {BRAND.easyReadName} 안내
                 </h2>
-                <p className="text-[16px] leading-relaxed text-[#4E5968] sm:text-[17px]">
+                <p className={`text-[#333D4B] ${subTextClass}`}>
                   어려운 계약서 내용을 쉬운 말로 최대 3가지 핵심만 추려
                   설명하고, 큰 소리로 읽어드리는 참고용 정보이며 법률 자문이
                   아닙니다.
@@ -1851,8 +1895,10 @@ export default function SeniorPlaynPage() {
 
               <div className="divide-y divide-[#E5E8EB] border-t border-[#E5E8EB]">
                 {SENIOR_STATIC_FAQS.map((item) => (
-                  <details key={item.question} className="group py-3.5">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[17px] font-bold text-[#191F28] sm:text-[18px] [&::-webkit-details-marker]:hidden">
+                  <details key={item.question} className="group py-2">
+                    <summary
+                      className={`flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 rounded-xl py-2 font-bold text-[#191F28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] [&::-webkit-details-marker]:hidden ${isExtraLarge ? 'text-[20px] sm:text-[22px]' : 'text-[17px] sm:text-[18px]'}`}
+                    >
                       <span>{item.question}</span>
                       <ChevronDown
                         className="h-5 w-5 shrink-0 text-[#4E5968] transition-transform group-open:rotate-180"
@@ -1860,39 +1906,56 @@ export default function SeniorPlaynPage() {
                         aria-hidden="true"
                       />
                     </summary>
-                    <p className="mt-2.5 text-[16px] leading-relaxed text-[#4E5968] sm:text-[17px]">
+                    <p className={`mt-2 pb-2 text-[#333D4B] ${subTextClass}`}>
                       {item.answer}
                     </p>
                   </details>
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[#E5E8EB] pt-4 text-[15px] font-semibold text-[#1E3A5F]">
-                <Link href="/ko/lease" className="hover:underline">
+              <div
+                className={`flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-[#E5E8EB] pt-4 font-semibold text-[#1E3A5F] ${metaLabelClass}`}
+              >
+                <Link
+                  href="/ko/lease"
+                  className="inline-flex min-h-[44px] items-center rounded-xl px-2.5 transition-colors hover:bg-[#F0F4F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                >
                   원룸·전월세 안내
                 </Link>
-                <span aria-hidden="true" className="text-[#D5D9DE]">
+                <span aria-hidden="true" className="text-[#B0B8C1]">
                   ·
                 </span>
-                <Link href="/ko/labor" className="hover:underline">
+                <Link
+                  href="/ko/labor"
+                  className="inline-flex min-h-[44px] items-center rounded-xl px-2.5 transition-colors hover:bg-[#F0F4F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                >
                   근로·알바 안내
                 </Link>
-                <span aria-hidden="true" className="text-[#D5D9DE]">
+                <span aria-hidden="true" className="text-[#B0B8C1]">
                   ·
                 </span>
-                <Link href="/ko/freelance" className="hover:underline">
+                <Link
+                  href="/ko/freelance"
+                  className="inline-flex min-h-[44px] items-center rounded-xl px-2.5 transition-colors hover:bg-[#F0F4F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                >
                   프리랜서 안내
                 </Link>
-                <span aria-hidden="true" className="text-[#D5D9DE]">
+                <span aria-hidden="true" className="text-[#B0B8C1]">
                   ·
                 </span>
-                <Link href="/ko/terms" className="hover:underline">
+                <Link
+                  href="/ko/terms"
+                  className="inline-flex min-h-[44px] items-center rounded-xl px-2.5 transition-colors hover:bg-[#F0F4F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                >
                   일반약관 안내
                 </Link>
-                <span aria-hidden="true" className="text-[#D5D9DE]">
+                <span aria-hidden="true" className="text-[#B0B8C1]">
                   ·
                 </span>
-                <Link href="/privacy" className="hover:underline">
+                <Link
+                  href="/privacy"
+                  className="inline-flex min-h-[44px] items-center rounded-xl px-2.5 transition-colors hover:bg-[#F0F4F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                >
                   개인정보 처리방침
                 </Link>
               </div>
@@ -1906,7 +1969,7 @@ export default function SeniorPlaynPage() {
                 role="alert"
                 className={`rounded-3xl p-5 shadow-sm ${
                   noticeBanner.tone === 'danger'
-                    ? 'bg-[#FFF0F0] text-[#D92D20]'
+                    ? 'bg-[#FFF0F0] text-[#B42318]'
                     : 'bg-white text-[#1E3A5F]'
                 }`}
               >
@@ -1933,7 +1996,9 @@ export default function SeniorPlaynPage() {
                 >
                   글씨가 잘 보이나요?
                 </h1>
-                <span className="text-[17px] font-bold text-[#1E3A5F]">
+                <span
+                  className={`font-bold tabular-nums text-[#1E3A5F] ${subTextClass}`}
+                >
                   총 {photos.length}장 중 {safeActiveIndex + 1}번째 장
                 </span>
               </div>
@@ -1941,7 +2006,9 @@ export default function SeniorPlaynPage() {
               {/* 중앙 큰 미리보기 (실제 Canvas 회전 반영) */}
               <div className="relative mt-4 overflow-hidden rounded-2xl bg-[#F2F4F6] p-3">
                 {activePhoto.needsRetake ? (
-                  <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-[#D92D20] px-3 py-1 text-[14px] font-bold text-white shadow-xs">
+                  <span
+                    className={`absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-[#B42318] px-3.5 py-1 font-bold text-white shadow-xs ${metaLabelClass}`}
+                  >
                     <AlertTriangle
                       className="h-4 w-4 shrink-0"
                       strokeWidth={2.2}
@@ -1964,7 +2031,7 @@ export default function SeniorPlaynPage() {
                 type="button"
                 disabled={isRotating || isProcessingPhotos}
                 onClick={() => void handleRotateActivePhoto()}
-                className={`mt-4 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#F2F4F6] px-5 py-3 font-bold text-[#191F28] transition-colors hover:bg-[#E5E8EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:opacity-60 ${secondaryBtnTextClass}`}
+                className={`mt-4 flex min-h-[60px] w-full items-center justify-center gap-2 rounded-2xl bg-[#F2F4F6] px-5 py-3 font-bold text-[#191F28] transition-colors hover:bg-[#E5E8EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:opacity-60 ${secondaryBtnTextClass}`}
               >
                 {isRotating ? (
                   <Loader2
@@ -2034,7 +2101,7 @@ export default function SeniorPlaynPage() {
                 <label
                   htmlFor={retakeInputId}
                   aria-disabled={isProcessingPhotos || isRotating}
-                  className={`flex min-h-[60px] min-w-0 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 font-bold text-[#191F28] shadow-sm transition-colors hover:bg-[#F9FAFB] ${
+                  className={`flex min-h-[60px] min-w-0 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 font-bold text-[#191F28] shadow-sm transition-colors hover:bg-[#F9FAFB] focus-within:ring-2 focus-within:ring-[#1E3A5F] ${
                     isProcessingPhotos || isRotating
                       ? 'pointer-events-none opacity-60'
                       : ''
@@ -2052,7 +2119,7 @@ export default function SeniorPlaynPage() {
                   type="button"
                   disabled={isProcessingPhotos || isRotating}
                   onClick={handleDeleteActivePhoto}
-                  className={`flex min-h-[60px] min-w-0 items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 font-bold text-[#D92D20] shadow-sm transition-colors hover:bg-[#FFF5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D92D20] disabled:opacity-60 ${secondaryBtnTextClass}`}
+                  className={`flex min-h-[60px] min-w-0 items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 font-bold text-[#B42318] shadow-sm transition-colors hover:bg-[#FFF5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B42318] disabled:opacity-60 ${secondaryBtnTextClass}`}
                 >
                   <Trash2
                     className="h-5 w-5 shrink-0"
@@ -2065,7 +2132,9 @@ export default function SeniorPlaynPage() {
 
               {showAddPicker && !isMaxPhotosReached ? (
                 <div className="rounded-2xl bg-white p-4 shadow-sm">
-                  <p className="mb-3 px-1 text-[17px] font-bold text-[#4E5968]">
+                  <p
+                    className={`mb-3 px-1 font-bold tabular-nums text-[#333D4B] ${subTextClass}`}
+                  >
                     다음 장을 어떻게 넣을까요? ({photos.length}/
                     {MAX_SENIOR_PHOTOS}장)
                   </p>
@@ -2073,7 +2142,7 @@ export default function SeniorPlaynPage() {
                     <label
                       htmlFor={cameraInputId}
                       aria-disabled={isProcessingPhotos}
-                      className={`flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1E3A5F] px-4 py-3 text-[18px] font-bold text-white hover:bg-[#162C49] ${
+                      className={`flex min-h-[60px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1E3A5F] px-4 py-3 font-bold text-white hover:bg-[#162C49] focus-within:ring-2 focus-within:ring-[#1E3A5F] focus-within:ring-offset-2 ${secondaryBtnTextClass} ${
                         isProcessingPhotos ? 'pointer-events-none opacity-60' : ''
                       }`}
                     >
@@ -2087,7 +2156,7 @@ export default function SeniorPlaynPage() {
                     <label
                       htmlFor={galleryInputId}
                       aria-disabled={isProcessingPhotos}
-                      className={`flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E5E8EB] px-4 py-3 text-[18px] font-bold text-[#191F28] hover:bg-[#D5D9DE] ${
+                      className={`flex min-h-[60px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E5E8EB] px-4 py-3 font-bold text-[#191F28] hover:bg-[#D5D9DE] focus-within:ring-2 focus-within:ring-[#1E3A5F] focus-within:ring-offset-2 ${secondaryBtnTextClass} ${
                         isProcessingPhotos ? 'pointer-events-none opacity-60' : ''
                       }`}
                     >
@@ -2232,7 +2301,7 @@ export default function SeniorPlaynPage() {
             </ol>
 
             {isAnalyzingLong ? (
-              <p className="rounded-2xl bg-[#FFF8E6] px-4 py-3.5 text-center font-bold text-[#B45309]">
+              <p className="rounded-2xl bg-[#FFF8E6] px-4 py-3.5 text-center font-bold text-[#92400E]">
                 거의 다 됐어요. 조금만 기다려 주세요.
               </p>
             ) : null}
@@ -2246,7 +2315,9 @@ export default function SeniorPlaynPage() {
                   className="mx-auto max-h-44 w-full rounded-xl object-contain"
                 />
                 {photos.length > 1 ? (
-                  <p className="mt-2 text-[15px] font-semibold text-[#4E5968]">
+                  <p
+                    className={`mt-2 font-semibold tabular-nums text-[#333D4B] ${metaLabelClass}`}
+                  >
                     총 {photos.length}장 함께 확인 중
                   </p>
                 ) : null}
@@ -2257,7 +2328,7 @@ export default function SeniorPlaynPage() {
           /* 4. 결과 화면 (result): 전체 듣기 + 신호등 배너 + 카드별 듣기 + 가족 공유 */
           <section aria-label="계약서 확인 결과" className="space-y-5">
             {isSampleRun ? (
-              <p className="px-1 text-[16px] font-semibold text-[#1E3A5F]">
+              <p className={`px-1 font-semibold text-[#1E3A5F] ${subTextClass}`}>
                 예시 계약서로 미리 해본 화면이에요
               </p>
             ) : null}
@@ -2309,7 +2380,7 @@ export default function SeniorPlaynPage() {
               {ttsNotice ? (
                 <p
                   role="status"
-                  className="rounded-2xl bg-white px-4 py-3 text-[16px] font-medium text-[#4E5968] shadow-sm"
+                  className={`rounded-2xl bg-white px-4 py-3 font-medium text-[#333D4B] shadow-sm ${subTextClass}`}
                 >
                   {ttsNotice}
                 </p>
@@ -2372,16 +2443,16 @@ export default function SeniorPlaynPage() {
                   return (
                     <article
                       key={clause.id}
-                      className="space-y-4 rounded-3xl bg-white p-6 shadow-sm"
+                      className="space-y-5 rounded-3xl border border-[#E5E8EB]/80 bg-white p-5 shadow-sm sm:p-6"
                     >
                       <div className="flex flex-wrap items-center gap-2.5">
                         <span
-                          className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[16px] font-bold ${style.numberClass}`}
+                          className={`inline-flex shrink-0 items-center justify-center rounded-full font-mono font-bold tabular-nums ${isExtraLarge ? 'h-10 w-10 text-[18px]' : 'h-9 w-9 text-[16px]'} ${style.numberClass}`}
                         >
                           {idx + 1}
                         </span>
                         <span
-                          className={`text-[16px] font-bold ${style.tagClass}`}
+                          className={`inline-flex items-center rounded-full px-3.5 py-1 font-bold ${badgePillTextClass} ${style.pillClass}`}
                         >
                           {clause.badge}
                         </span>
@@ -2389,35 +2460,45 @@ export default function SeniorPlaynPage() {
 
                       {clause.clauseTitle ? (
                         <h3
-                          className={`font-bold tracking-tight text-[#191F28] ${cardTitleClass}`}
+                          className={`text-balance font-bold tracking-[-0.02em] text-[#191F28] ${cardTitleClass}`}
                         >
                           {clause.clauseTitle}
                         </h3>
                       ) : null}
 
-                      {/* 1. 계약서 원문 */}
-                      <div className="rounded-2xl bg-[#F8FAFC] p-4">
-                        <p className="text-[15px] font-bold text-[#4E5968]">
+                      {/* 1. 계약서 원문 하이라이트 */}
+                      <div
+                        className={`rounded-r-2xl rounded-l-[6px] p-4 ${style.quoteBoxClass}`}
+                      >
+                        <p
+                          className={`font-bold tabular-nums text-[#333D4B] ${metaLabelClass}`}
+                        >
                           1. 계약서 원문
                         </p>
-                        <p className="mt-1.5 text-[17px] leading-relaxed font-medium text-[#191F28]">
+                        <p
+                          className={`mt-2 whitespace-pre-line font-semibold ${quoteTextClass} ${style.quoteTextClass}`}
+                        >
                           “{clause.quote}”
                         </p>
                       </div>
 
                       {/* 2. 확인이 필요한 이유 */}
-                      <div>
-                        <p className="text-[15px] font-bold text-[#4E5968]">
+                      <div className="space-y-1.5">
+                        <p
+                          className={`font-bold tabular-nums text-[#333D4B] ${metaLabelClass}`}
+                        >
                           2. 확인이 필요한 이유
                         </p>
-                        <p className="mt-1.5 text-[#191F28]">
+                        <p className="leading-[1.68] text-[#191F28]">
                           {clause.reasonPlain}
                         </p>
                       </div>
 
                       {/* 3. 근거 조문 (화이트리스트 검증) */}
-                      <div className="space-y-2">
-                        <p className="flex items-center gap-1.5 text-[15px] font-bold text-[#4E5968]">
+                      <div className="space-y-2.5">
+                        <p
+                          className={`flex items-center gap-1.5 font-bold tabular-nums text-[#333D4B] ${metaLabelClass}`}
+                        >
                           <BookOpen
                             className="h-4 w-4 shrink-0 text-[#1E3A5F]"
                             strokeWidth={2.2}
@@ -2426,21 +2507,23 @@ export default function SeniorPlaynPage() {
                           <span>3. 근거 조문</span>
                         </p>
                         {verifiedLaws.length > 0 ? (
-                          <ul className="space-y-2">
+                          <ul className="space-y-2.5">
                             {verifiedLaws.map((law) => (
                               <li
                                 key={law.id}
-                                className="rounded-2xl bg-[#F8FAFC] p-4"
+                                className="rounded-2xl border border-[#E5E8EB] bg-[#F8FAFC] p-4"
                               >
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <span className="text-[16px] font-bold text-[#191F28]">
+                                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                                  <span
+                                    className={`font-bold tabular-nums text-[#191F28] ${isExtraLarge ? 'text-[20px]' : 'text-[17px]'}`}
+                                  >
                                     {law.statuteName} {law.article}
                                   </span>
                                   <a
                                     href={law.officialUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-[14px] font-bold text-[#1E3A5F] underline underline-offset-2"
+                                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#1E3A5F]/25 bg-white px-3.5 py-2 font-bold text-[#1E3A5F] transition-colors hover:bg-[#F0F4F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${metaLabelClass}`}
                                   >
                                     <span>공식 조문 보기</span>
                                     <ExternalLink
@@ -2449,34 +2532,44 @@ export default function SeniorPlaynPage() {
                                     />
                                   </a>
                                 </div>
-                                <p className="mt-1.5 text-[16px] leading-relaxed text-[#4E5968]">
+                                <p
+                                  className={`mt-2.5 text-[#333D4B] ${subTextClass}`}
+                                >
                                   {law.plainSummary}
                                 </p>
                               </li>
                             ))}
                           </ul>
                         ) : (
-                          <p className="rounded-2xl bg-[#FFF8E6] px-4 py-3 text-[16px] font-bold text-[#B45309]">
+                          <p
+                            className={`rounded-2xl border border-[#FEDF89] bg-[#FFF8E6] px-4 py-3 font-bold text-[#92400E] ${subTextClass}`}
+                          >
                             관련 법령 직접 확인 필요 (공식 기관 문의 권장)
                           </p>
                         )}
                       </div>
 
                       {/* 4. 확신 정도 */}
-                      <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-[#F8FAFC] px-4 py-3">
-                        <span className="text-[15px] font-bold text-[#4E5968]">
+                      <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#E5E8EB] bg-[#F8FAFC] px-4 py-3">
+                        <span
+                          className={`font-bold tabular-nums text-[#333D4B] ${metaLabelClass}`}
+                        >
                           4. 확신 정도:
                         </span>
-                        <span className="rounded-full bg-white px-3 py-0.5 text-[15px] font-bold text-[#1E3A5F] shadow-2xs">
+                        <span
+                          className={`rounded-full bg-white px-3.5 py-1 font-bold text-[#1E3A5F] ring-1 ring-[#D5D9DE] ${badgePillTextClass}`}
+                        >
                           {clause.confidence}
                         </span>
                       </div>
 
-                      {/* 5. 물어볼 말 */}
+                      {/* 5. 물어볼 말 (네이비 틴트 대화 카드) */}
                       {clause.questionScript ? (
-                        <div className="rounded-2xl bg-[#F8FAFC] p-4">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-[16px] font-bold text-[#1E3A5F]">
+                        <div className="rounded-2xl border border-[#1E3A5F]/20 bg-[#F0F4F9] p-4 sm:p-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2.5">
+                            <p
+                              className={`font-bold tabular-nums text-[#1E3A5F] ${isExtraLarge ? 'text-[20px]' : 'text-[17px]'}`}
+                            >
                               5. 이렇게 물어보세요
                             </p>
                             <button
@@ -2487,10 +2580,10 @@ export default function SeniorPlaynPage() {
                                   clause.questionScript,
                                 )
                               }
-                              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
+                              className={`inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border px-4 py-2 font-bold transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${metaLabelClass} ${
                                 isCopied
-                                  ? 'bg-[#1E3A5F] text-white'
-                                  : 'bg-white text-[#333D4B] shadow-2xs hover:bg-[#E5E8EB]'
+                                  ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                                  : 'border-[#1E3A5F]/25 bg-white text-[#1E3A5F] shadow-2xs hover:bg-[#1E3A5F] hover:text-white'
                               }`}
                             >
                               {isCopied ? (
@@ -2514,7 +2607,7 @@ export default function SeniorPlaynPage() {
                               )}
                             </button>
                           </div>
-                          <p className="mt-2.5 text-[#191F28]">
+                          <p className="mt-3 whitespace-pre-line font-medium leading-[1.68] text-[#191F28]">
                             “{clause.questionScript}”
                           </p>
                         </div>
@@ -2527,7 +2620,7 @@ export default function SeniorPlaynPage() {
                         disabled={isCardLoading}
                         aria-busy={isCardLoading}
                         aria-pressed={isCardPlaying}
-                        className={`flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:cursor-wait disabled:opacity-80 ${secondaryBtnTextClass} ${
+                        className={`flex min-h-[60px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] disabled:cursor-wait disabled:opacity-80 ${secondaryBtnTextClass} ${
                           isCardPlaying
                             ? 'bg-[#D92D20] text-white hover:bg-[#B42318]'
                             : 'bg-[#F2F4F6] text-[#1E3A5F] hover:bg-[#E5E8EB]'
@@ -2638,7 +2731,7 @@ export default function SeniorPlaynPage() {
               <button
                 type="button"
                 onClick={handleRequestNewContract}
-                className={`flex min-h-[64px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#E5E8EB] px-5 py-4 font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] ${secondaryBtnTextClass}`}
+                className={`flex min-h-[64px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#E5E8EB] px-5 py-4 font-bold tracking-tight text-[#191F28] transition-colors hover:bg-[#D5D9DE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2 ${secondaryBtnTextClass}`}
               >
                 <RotateCcw
                   className="h-5 w-5 shrink-0"
@@ -2649,9 +2742,11 @@ export default function SeniorPlaynPage() {
               </button>
             </div>
 
-            <div className="flex items-start justify-center gap-2 px-2 pt-2 text-[15px] leading-relaxed text-[#6B7684] sm:text-[16px]">
+            <div
+              className={`flex items-start justify-center gap-2 px-2 pt-2 text-[#4E5968] ${metaLabelClass}`}
+            >
               <ShieldCheck
-                className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7684]"
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#4E5968]"
                 strokeWidth={2.2}
                 aria-hidden="true"
               />
@@ -2742,7 +2837,9 @@ export default function SeniorPlaynPage() {
 
             <ol className="mt-5 space-y-3 rounded-2xl bg-[#F8FAFC] p-4 text-[#191F28]">
               <li className="flex items-start gap-2.5">
-                <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] text-[15px] font-bold text-white">
+                <span
+                  className={`mt-0.5 inline-flex shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] font-bold tabular-nums text-white ${isExtraLarge ? 'h-8 w-8 text-[17px]' : 'h-7 w-7 text-[15px]'}`}
+                >
                   1
                 </span>
                 <span className="min-w-0 font-semibold">
@@ -2750,7 +2847,9 @@ export default function SeniorPlaynPage() {
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] text-[15px] font-bold text-white">
+                <span
+                  className={`mt-0.5 inline-flex shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] font-bold tabular-nums text-white ${isExtraLarge ? 'h-8 w-8 text-[17px]' : 'h-7 w-7 text-[15px]'}`}
+                >
                   2
                 </span>
                 <span className="min-w-0 font-semibold">
@@ -2804,7 +2903,9 @@ export default function SeniorPlaynPage() {
 
                 <ol className="mt-5 space-y-3 rounded-2xl bg-[#F8FAFC] p-4 text-[#191F28]">
                   <li className="flex items-start gap-2.5">
-                    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] text-[15px] font-bold text-white">
+                    <span
+                      className={`mt-0.5 inline-flex shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] font-bold tabular-nums text-white ${isExtraLarge ? 'h-8 w-8 text-[17px]' : 'h-7 w-7 text-[15px]'}`}
+                    >
                       1
                     </span>
                     <span className="min-w-0 font-semibold">
@@ -2812,7 +2913,9 @@ export default function SeniorPlaynPage() {
                     </span>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] text-[15px] font-bold text-white">
+                    <span
+                      className={`mt-0.5 inline-flex shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] font-bold tabular-nums text-white ${isExtraLarge ? 'h-8 w-8 text-[17px]' : 'h-7 w-7 text-[15px]'}`}
+                    >
                       2
                     </span>
                     <span className="min-w-0 font-semibold">
@@ -2850,7 +2953,7 @@ export default function SeniorPlaynPage() {
                   <button
                     type="button"
                     onClick={() => setInstallGuideEnv(null)}
-                    className={`flex min-h-[56px] w-full items-center justify-center rounded-2xl bg-[#E5E8EB] px-5 py-3 font-bold text-[#191F28] transition-colors hover:bg-[#D5D9DE] ${secondaryBtnTextClass}`}
+                    className={`flex min-h-[56px] w-full items-center justify-center rounded-2xl bg-[#E5E8EB] px-5 py-3 font-bold text-[#191F28] transition-colors hover:bg-[#D5D9DE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${secondaryBtnTextClass}`}
                   >
                     닫기
                   </button>
@@ -2925,7 +3028,9 @@ export default function SeniorPlaynPage() {
 
                 <ol className="mt-5 space-y-3 rounded-2xl bg-[#F8FAFC] p-4 text-[#191F28]">
                   <li className="flex items-start gap-2.5">
-                    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] text-[15px] font-bold text-white">
+                    <span
+                      className={`mt-0.5 inline-flex shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] font-bold tabular-nums text-white ${isExtraLarge ? 'h-8 w-8 text-[17px]' : 'h-7 w-7 text-[15px]'}`}
+                    >
                       1
                     </span>
                     <span className="min-w-0 font-semibold">
@@ -2933,7 +3038,9 @@ export default function SeniorPlaynPage() {
                     </span>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] text-[15px] font-bold text-white">
+                    <span
+                      className={`mt-0.5 inline-flex shrink-0 items-center justify-center rounded-full bg-[#1E3A5F] font-bold tabular-nums text-white ${isExtraLarge ? 'h-8 w-8 text-[17px]' : 'h-7 w-7 text-[15px]'}`}
+                    >
                       2
                     </span>
                     <span className="min-w-0 font-semibold">

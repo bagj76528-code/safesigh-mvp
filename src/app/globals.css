@@ -3,6 +3,7 @@
 :root {
   --background: #ffffff;
   --surface: #f8fafc;
+  --paper: #faf9f7;
   --foreground: #0f172a;
   --brand-navy: #1e3a5f;
 }
@@ -11,8 +12,10 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: "Pretendard Variable", "Pretendard", var(--font-inter),
-    -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR",
-    "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
+    var(--font-noto-sans-kr), -apple-system, BlinkMacSystemFont,
+    "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo,
+    Monaco, Consolas, monospace;
 }
 
 body {
@@ -20,13 +23,27 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
   overflow-wrap: break-word;
+  font-feature-settings: "tnum" on, "lnum" on;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
-/* 한국어 모드 전역 어절 단위 줄바꿈(keep-all) 보장 */
+/* 한국어 모드 전역 어절 단위 줄바꿈(keep-all) 및 자연스러운 자간 보정 */
 html[lang="ko"] body,
 [data-ui-lang="ko"] {
   word-break: keep-all;
   overflow-wrap: break-word;
+  letter-spacing: -0.012em;
+}
+
+html[lang="ko"] h1,
+html[lang="ko"] h2,
+html[lang="ko"] h3,
+[data-ui-lang="ko"] h1,
+[data-ui-lang="ko"] h2,
+[data-ui-lang="ko"] h3 {
+  letter-spacing: -0.024em;
 }
 
 [data-ui-lang="ko"] textarea,
@@ -38,4 +55,15 @@ html[lang="ko"] body,
 [data-ui-lang="en"] {
   word-break: normal;
   overflow-wrap: break-word;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

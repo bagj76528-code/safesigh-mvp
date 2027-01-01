@@ -21,29 +21,72 @@ const TARGET_MAX_CLAUSES = 5;
 const SENIOR_MAX_CLAUSES = 3;
 const HARD_MAX_NEED_CHECK_CLAUSES = 20;
 
+const MAX_TITLE_CHARS = 300;
+const MAX_SUMMARY_CHARS = 2_000;
+const MAX_FIELD_CHARS = 4_000;
+
+const CONTROL_CHARS_REGEX = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+
 /**
  * 금지 표현이 AI 출력에 섞여 들어올 경우를 대비한 2차 방어 정화 규칙.
+ * 파생어(위법성, 불법행위, 무효화, 법률판단 등)까지 빈틈없이 정화해 금지 단어가 절대 남지 않도록 보장한다.
  */
 const FORBIDDEN_COPY_REPLACEMENTS: ReadonlyArray<readonly [RegExp, string]> = [
   [/독소\s*조항/g, '확인이 필요한 조항'],
   [/위험한/g, '확인이 필요한'],
   [/위험/g, '확인 필요'],
-  [/불법적?|위법한?/g, '법령 기준과 다를 수 있는'],
-  [/무효(?:입니다|일 수 있습니다|에 해당)?/g, '법령 기준과 다를 수 있습니다'],
+  [/(?:불법|위법)(?:행위|성|적|한)?/g, '법령 기준 확인 대상'],
+  [/무효(?:입니다|일\s*수\s*있습니다|에\s*해당|화|인|적)?/g, '법령 기준과 다를 수 있음'],
   [/법률\s*판단/g, '법령 참고 확인'],
-  [/3초만/g, '서명 전에 한 번만'],
+  [/3초\s*만/g, '서명 전에 한 번만'],
 ];
 
-function sanitizeOutputText(text: string): string {
-  let cleaned = text.trim();
+function truncateSafely(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  return `${text.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`;
+}
+
+/**
+ * 제어 문자를 제거하고 과도한 줄바꿈·연속 공백을 정돈한다.
+ */
+function normalizePlainWhitespace(
+  raw: string,
+  maxChars = MAX_FIELD_CHARS,
+  singleLine = false,
+): string {
+  const withoutControls = raw
+    .replace(/\r\n?/g, '\n')
+    .replace(CONTROL_CHARS_REGEX, '');
+
+  const collapsed = singleLine
+    ? withoutControls.replace(/\s+/g, ' ').trim()
+    : withoutControls
+        .split('\n')
+        .map((line) => line.replace(/[ \t\f\v]+/g, ' ').trim())
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+
+  return truncateSafely(collapsed, maxChars);
+}
+
+function sanitizeOutputText(
+  text: string,
+  maxChars = MAX_FIELD_CHARS,
+  singleLine = false,
+): string {
+  let cleaned = normalizePlainWhitespace(text, maxChars, singleLine);
+  if (!cleaned) return '';
+
   for (const [pattern, replacement] of FORBIDDEN_COPY_REPLACEMENTS) {
     cleaned = cleaned.replace(pattern, replacement);
   }
-  return cleaned;
+
+  return truncateSafely(cleaned.trim(), maxChars);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function computeOverallStatus(riskCount: RiskCount): OverallStatus {
@@ -148,10 +191,11 @@ export function validateAndNormalizeAnalysis(
         ? '계약서나 약관으로 보이지 않아요. 문서 내용을 다시 확인해 주세요.'
         : '계약서 주요 확인 항목을 정리했습니다. 참고용 정보이며 법률 자문이 아닙니다.';
 
-  const summary =
-    typeof raw.summary === 'string' && raw.summary.trim().length > 0
-      ? sanitizeOutputText(raw.summary)
-      : fallbackSummary;
+  const sanitizedSummary =
+    typeof raw.summary === 'string'
+      ? sanitizeOutputText(raw.summary, MAX_SUMMARY_CHARS)
+      : '';
+  const summary = sanitizedSummary || fallbackSummary;
 
   if (status !== 'OK') {
     return {
@@ -177,12 +221,15 @@ export function validateAndNormalizeAnalysis(
   for (const item of rawClauses) {
     if (!isRecord(item)) continue;
 
-    const quote =
+    const rawQuote =
       typeof item.quote === 'string' && item.quote.trim().length > 0
-        ? item.quote.trim()
+        ? item.quote
         : typeof item.originalText === 'string'
-          ? item.originalText.trim()
+          ? item.originalText
           : '';
+    const quote = rawQuote
+      ? normalizePlainWhitespace(rawQuote, MAX_FIELD_CHARS)
+      : '';
 
     const rawReason =
       typeof item.reasonPlain === 'string' && item.reasonPlain.trim().length > 0
@@ -191,7 +238,9 @@ export function validateAndNormalizeAnalysis(
           ? item.plainExplanation
           : '';
 
-    const reasonPlain = sanitizeOutputText(rawReason);
+    const reasonPlain = rawReason
+      ? sanitizeOutputText(rawReason, MAX_FIELD_CHARS)
+      : '';
     if (!quote || !reasonPlain) continue;
 
     // 화이트리스트에 없는 lawId는 무조건 제거
@@ -200,8 +249,11 @@ export function validateAndNormalizeAnalysis(
     const confidence = deriveConfidence(item.confidence, verifiedLawIds);
 
     const rawTitle =
-      typeof item.clauseTitle === 'string' ? item.clauseTitle.trim() : '';
-    const clauseTitle = rawTitle ? sanitizeOutputText(rawTitle) : undefined;
+      typeof item.clauseTitle === 'string' ? item.clauseTitle : '';
+    const sanitizedTitle = rawTitle
+      ? sanitizeOutputText(rawTitle, MAX_TITLE_CHARS, true)
+      : '';
+    const clauseTitle = sanitizedTitle || undefined;
 
     const rawQuestion =
       typeof item.questionScript === 'string' &&
@@ -211,7 +263,9 @@ export function validateAndNormalizeAnalysis(
           ? item.politeMessage
           : '';
     const questionScript =
-      sanitizeOutputText(rawQuestion) ||
+      (rawQuestion
+        ? sanitizeOutputText(rawQuestion, MAX_FIELD_CHARS)
+        : '') ||
       '확인 차 여쭙니다. 이 조항의 구체적인 기준과 적용 조건을 한 번 설명해 주실 수 있을까요?';
 
     const rawFirmQuestion =
@@ -221,9 +275,10 @@ export function validateAndNormalizeAnalysis(
         : typeof item.firmMessage === 'string'
           ? item.firmMessage
           : '';
-    const firmQuestionScript = rawFirmQuestion
-      ? sanitizeOutputText(rawFirmQuestion)
-      : undefined;
+    const sanitizedFirmQuestion = rawFirmQuestion
+      ? sanitizeOutputText(rawFirmQuestion, MAX_FIELD_CHARS)
+      : '';
+    const firmQuestionScript = sanitizedFirmQuestion || undefined;
 
     const riskLevel = badge === '확인 필요' ? 'HIGH' : 'MEDIUM';
 
