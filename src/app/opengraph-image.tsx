@@ -54,8 +54,8 @@ export default async function Image() {
           alignItems: 'center',
           justifyContent: 'space-between',
           padding: '64px 76px',
-          backgroundColor: '#F5F3EE',
-          color: '#141413',
+          backgroundColor: '#FAF9F7',
+          color: '#0F172A',
           fontFamily: fontData ? '"Noto Sans KR", sans-serif' : 'sans-serif',
           border: '16px solid #1E3A5F',
         }}
@@ -179,13 +179,25 @@ export default async function Image() {
               justifyContent: 'center',
               width: '124px',
               height: '124px',
-              borderRadius: '24px',
+              borderRadius: '26px',
               backgroundColor: '#1E3A5F',
-              color: '#FFFFFF',
-              fontSize: '68px',
             }}
           >
-            P
+            <svg
+              width="86"
+              height="86"
+              viewBox="0 0 512 512"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M 132 64 L 280 64 L 280 136 L 192 136 L 192 240 L 332 240 A 12 12 0 0 0 344 228 L 344 200 L 416 200 L 416 264 A 48 48 0 0 1 368 312 L 192 312 L 192 436 A 12 12 0 0 1 180 448 L 132 448 A 12 12 0 0 1 120 436 L 120 76 A 12 12 0 0 1 132 64 Z"
+                fill="#FFFFFF"
+              />
+              <path
+                d="M 304 64 L 416 176 L 310 176 A 6 6 0 0 1 304 170 Z"
+                fill="#FFFFFF"
+              />
+            </svg>
           </div>
 
           <div
