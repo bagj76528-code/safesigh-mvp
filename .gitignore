@@ -48,3 +48,12 @@ next-env.d.ts
 
 # QA generated reports
 qa/reports/
+
+# Visual Studio wrapper artifacts
+.vs/
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates

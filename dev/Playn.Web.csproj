@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Visual Studio solution/project wrapper for the Playn Next.js (TypeScript) web app.
+    Located in dev/ to keep the repository root clean. Existing Next.js/Vercel behavior is unchanged.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Playn.Web</RootNamespace>
+    <AssemblyName>Playn.Web</AssemblyName>
+    <DefaultItemExcludes>$(DefaultItemExcludes);..\node_modules\**;..\.next\**;..\.vercel\**;..\.vs\**;bin\**;obj\**;..\qa\reports\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\src\**\*" Link="src\%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="..\public\**\*" Link="public\%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="..\scripts\**\*" Link="scripts\%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="..\docs\**\*" Link="docs\%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="..\qa\dataset\**\*" Link="qa\dataset\%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="..\package.json" Link="package.json" />
+    <None Include="..\package-lock.json" Link="package-lock.json" />
+    <None Include="..\next.config.ts" Link="next.config.ts" />
+    <None Include="..\tsconfig.json" Link="tsconfig.json" />
+    <None Include="..\eslint.config.mjs" Link="eslint.config.mjs" />
+    <None Include="..\.env.example" Link=".env.example" />
+    <None Include="..\.gitignore" Link=".gitignore" />
+    <None Include="..\AGENTS.md" Link="AGENTS.md" />
+    <None Include="..\README.md" Link="README.md" />
+  </ItemGroup>
+
+  <Target Name="NpmDev">
+    <Exec Command="npm run dev" WorkingDirectory="$(MSBuildProjectDirectory)\.." />
+  </Target>
+
+  <Target Name="NpmBuild">
+    <Exec Command="npm run build" WorkingDirectory="$(MSBuildProjectDirectory)\.." />
+  </Target>
+
+  <Target Name="NpmLint">
+    <Exec Command="npm run lint" WorkingDirectory="$(MSBuildProjectDirectory)\.." />
+  </Target>
+
+  <Target Name="QaValidate">
+    <Exec Command="npm run qa:validate" WorkingDirectory="$(MSBuildProjectDirectory)\.." />
+  </Target>
+
+</Project>
