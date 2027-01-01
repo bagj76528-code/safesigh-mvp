@@ -1150,6 +1150,24 @@ export default function PlaynHomePage() {
             <span aria-hidden="true" className="text-slate-300">
               ·
             </span>
+            <Link
+              href="/about"
+              className="text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+            >
+              소개
+            </Link>
+            <span aria-hidden="true" className="text-slate-300">
+              ·
+            </span>
+            <Link
+              href="/contact"
+              className="text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+            >
+              문의
+            </Link>
+            <span aria-hidden="true" className="text-slate-300">
+              ·
+            </span>
             <button
               type="button"
               onClick={() => openLegalModal('disclaimer')}

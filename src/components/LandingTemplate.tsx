@@ -370,6 +370,12 @@ export function LandingTemplate({ slug }: LandingTemplateProps) {
             <Link href="/senior" className="hover:text-slate-900">
               {BRAND.easyReadShortName}
             </Link>
+            <Link href="/about" className="hover:text-slate-900">
+              소개
+            </Link>
+            <Link href="/contact" className="hover:text-slate-900">
+              문의
+            </Link>
             <Link href="/privacy" className="hover:text-slate-900">
               개인정보 처리방침
             </Link>

@@ -36,6 +36,18 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: PAGE_TITLE,
   description: BRAND.shortDescription,
+  keywords: [
+    'Playn',
+    '플레인',
+    '계약서 확인',
+    '계약서 읽기 보조',
+    '알바 계약서 확인',
+    '근로계약서 확인',
+    '원룸 계약서 특약',
+    '임대차 계약서 확인',
+    '프리랜서 계약서 확인',
+    '어르신 큰글씨 계약서',
+  ],
   alternates: {
     canonical: '/',
   },
@@ -63,15 +75,64 @@ export const metadata: Metadata = {
   },
 };
 
-const SOFTWARE_APPLICATION_JSON_LD = {
+const STRUCTURED_DATA_JSON_LD = {
   '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  name: BRAND.displayName,
-  applicationCategory: 'UtilitiesApplication',
-  operatingSystem: 'Web, Android, iOS',
-  url: SITE_URL,
-  inLanguage: ['ko'],
-  description: `${BRAND.shortDescription} ${BRAND.disclaimerShort}.`,
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': `${SITE_URL}/#organization`,
+      name: BRAND.displayName,
+      alternateName: [BRAND.brandName, BRAND.brandNameKo, 'Playn 운영팀'],
+      url: SITE_URL,
+      logo: `${SITE_URL}/brand/playn-profile-navy-1080.png`,
+      email: BRAND.contactEmail,
+      description: `${BRAND.shortDescription} ${BRAND.disclaimerShort}.`,
+      address: {
+        '@type': 'PostalAddress',
+        addressCountry: 'KR',
+      },
+      contactPoint: {
+        '@type': 'ContactPoint',
+        contactType: 'customer support',
+        email: BRAND.contactEmail,
+        url: `${SITE_URL}/contact`,
+        availableLanguage: ['ko'],
+      },
+      knowsAbout: [
+        '대한민국 근로계약서 확인',
+        '아르바이트 계약서 체크리스트',
+        '원룸·전월세 임대차 계약서 특약 확인',
+        '프리랜서·용역 계약서 확인',
+        '일반약관 읽기 보조',
+        '어르신 큰글씨·음성 계약서 안내',
+      ],
+    },
+    {
+      '@type': 'SoftwareApplication',
+      '@id': `${SITE_URL}/#application`,
+      name: BRAND.displayName,
+      alternateName: [BRAND.brandName, BRAND.brandNameKo],
+      applicationCategory: 'UtilitiesApplication',
+      operatingSystem: 'Web, Android, iOS',
+      url: SITE_URL,
+      inLanguage: ['ko'],
+      description: `${BRAND.shortDescription} ${BRAND.disclaimerShort}.`,
+      keywords:
+        'Playn, 플레인, 계약서 확인, 계약서 읽기 보조, 알바 계약서, 원룸 계약서, 근로계약서, 어르신 큰글씨 계약서',
+      featureList: [
+        '검수된 대한민국 법령 22개 화이트리스트 기반 5단 조항 확인 카드',
+        '확인 차 여쭙니다 톤의 정중한 확인 질문 초안 복사',
+        '개인정보 미저장 및 브라우저 자동 가림·전송 전 미리보기 편집',
+        '어르신 큰글씨·한국어 음성 읽어주기(Easy-Read) 및 가족 공유',
+      ],
+      publisher: {
+        '@id': `${SITE_URL}/#organization`,
+      },
+      author: {
+        '@id': `${SITE_URL}/#organization`,
+      },
+    },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
@@ -91,7 +152,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify(SOFTWARE_APPLICATION_JSON_LD),
+            __html: JSON.stringify(STRUCTURED_DATA_JSON_LD),
           }}
         />
         {children}
